@@ -33,7 +33,7 @@ ABOUT = {
         ("LinkedIn", "https://www.linkedin.com/in/tekmanli"),
         ("YouTube", "https://www.youtube.com/@toklutimuur"),
     ),
-    "support_name": "Buy Me a Coffee",   # the LINK_ICON key of the support row
+    "support_name": "BuyMeACoffee",   # the LINK_ICON key of the support row
     "support": "https://buymeacoffee.com/toklutimur",   # voluntary support; also .github/FUNDING.yml (buy_me_a_coffee)
 }
 
@@ -54,7 +54,7 @@ LINK_TEXT = {   # what a contact row shows beside its logo (never the URL); keye
     "YouTube": "@toklutimuur",
 }
 LINK_ICON = {"E-posta": "about_mail.png", "GitHub": "about_github.png", "LinkedIn": "about_linkedin.png",
-             "YouTube": "about_youtube.png", "Buy Me a Coffee": "about_coffee.png"}
+             "YouTube": "about_youtube.png", "BuyMeACoffee": "about_coffee.png"}
 ICON_PX = 20
 
 
