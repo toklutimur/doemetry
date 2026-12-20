@@ -1,0 +1,31 @@
+{
+ "factors": [
+  {
+   "name": "Sugar",
+   "low": 100,
+   "high": 200
+  },
+  {
+   "name": "Butter",
+   "low": 60,
+   "high": 140
+  },
+  {
+   "name": "OvenTemp",
+   "low": 160,
+   "high": 200
+  },
+  {
+   "name": "BakeTime",
+   "low": 25,
+   "high": 45
+  }
+ ],
+ "design": {
+  "type": "ccd",
+  "variant": "ccf",
+  "center_points": 3,
+  "model": "quadratic",
+  "seed": 10
+ }
+}

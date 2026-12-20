@@ -1,0 +1,1062 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Fırat Tekmanlı
+"""Record the nine tutorial scenarios of ``tutorials/README.md`` as narrated screen videos.
+
+    python tutorials/record_footage.py --all                  # all nine, to tutorials/<nn>_<key>/footage.mp4
+    python tutorials/record_footage.py --scenario 01_tablet   # one
+    python tutorials/record_footage.py --all --dry-run        # drive the GUI offscreen, no ffmpeg, no TTS
+
+How it works
+- The Doemetry window is driven in-process (Qt widgets and signals), never with OS input: the user's real mouse
+  and keyboard stay free. A synthetic cursor and a click ripple are painted by a transparent overlay window.
+- The steps come from one list (``build_steps``) that the dry run (``run_scenario(..., fast=True)``) and the real
+  recording both execute; the dry run returns the on-screen numbers (``facts``) that the tests compare with the
+  README. The data typed into the worksheet is the scenario's ``data.csv``.
+- The window fills the secondary monitor (the non-primary screen; ``--screen`` overrides) and ffmpeg captures
+  exactly that rectangle (gdigrab, Windows). Narration is ElevenLabs text to speech, cached per sentence in
+  ``tutorials/.narration_cache/``; each sentence is mixed in at the wall-clock moment it started.
+- Settings live in a temporary folder: the user's own settings and recent files are untouched.
+- Outputs (``footage.mp4``, the narration cache) are git-ignored and not part of ``tests/test_tutorials.py``.
+- The cake (``09_cake``, ``footage_script.EXPLAINER_KEY``) is the general-audience video: motion-graphics scenes
+  (``motion_graphics.py``, narrated with the same voice), then this same app recording, then a recipe card; the
+  three parts are joined with ffmpeg. Its dry run also renders the scenes (every 10th frame) offscreen.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import hashlib
+import importlib.util
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable
+
+TUT = Path(__file__).resolve().parent
+ROOT = TUT.parent
+sys.path.insert(0, str(ROOT))
+
+DEFAULT_VOICE = "twERlagNVrN5sMmbNzFL"
+DEFAULT_MODEL = "eleven_multilingual_v2"
+CACHE = TUT / ".narration_cache"
+ACT_NATURAL = 2.8   # seconds one unscaled act (a few glides, ripples and typed cells) takes
+GAP = 0.35            # seconds of silence between sentences
+WORDS_PER_SECOND = 2.6   # estimate used by the dry run (no audio)
+FPS = 30
+
+
+def _load(name: str, path: Path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+script = _load("footage_script", TUT / "footage_script.py")
+PHASES, NARRATION = script.PHASES, script.NARRATION
+
+
+def scenarios() -> dict[str, Path]:
+    """folder name (``01_tablet``) -> folder; the key after the number indexes ``NARRATION``."""
+    return {p.name: p for p in sorted(TUT.glob("[0-9][0-9]_*")) if (p / "design.json").exists()}
+
+
+def key_of(folder: str) -> str:
+    return folder.split("_", 1)[1]
+
+
+def read_json(folder: Path, name: str) -> dict:
+    return json.loads((folder / name).read_text(encoding="utf-8"))
+
+
+def read_csv(path: Path) -> list[dict]:
+    with open(path, newline="", encoding="utf-8") as f:
+        return list(csv.DictReader(f))
+
+
+# ----------------------------------------------------------------------------------------------- text to speech
+
+def tts_key(text: str, voice: str, model: str) -> str:
+    return hashlib.sha256(f"{voice}|{model}|{text}".encode("utf-8")).hexdigest()[:32]
+
+
+@dataclass
+class Voice:
+    """Cached ElevenLabs text to speech. ``billed`` counts the characters sent (cache hits are free)."""
+    voice: str = DEFAULT_VOICE
+    model: str = DEFAULT_MODEL
+    cache: Path = CACHE
+    billed: int = 0
+    calls: int = 0
+
+    def path(self, text: str) -> Path:
+        return self.cache / f"{tts_key(text, self.voice, self.model)}.mp3"
+
+    def synth(self, text: str) -> Path:
+        out = self.path(text)
+        if out.exists() and out.stat().st_size > 0:
+            return out
+        key = os.environ.get("ELEVENLABS_API_KEY")
+        if not key:
+            raise RuntimeError("ELEVENLABS_API_KEY is not set")
+        body = json.dumps({"text": text, "model_id": self.model,
+                           "voice_settings": {"stability": 0.55, "similarity_boost": 0.85, "style": 0.0,
+                                              "use_speaker_boost": True}}).encode()
+        req = urllib.request.Request(
+            f"https://api.elevenlabs.io/v1/text-to-speech/{self.voice}?output_format=mp3_44100_128", data=body,
+            headers={"xi-api-key": key, "Content-Type": "application/json", "Accept": "audio/mpeg",
+                     "User-Agent": "doemetry-footage/1"})
+        with urllib.request.urlopen(req, timeout=120) as r:
+            data = r.read()
+        self.cache.mkdir(parents=True, exist_ok=True)
+        out.write_bytes(data)
+        self.billed += len(text)
+        self.calls += 1
+        return out
+
+    def duration(self, text: str) -> float:
+        return ffprobe_duration(self.synth(text))
+
+
+def ffprobe_duration(path: Path) -> float:
+    out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)],
+                         capture_output=True, text=True, check=True).stdout.strip()
+    return float(out)
+
+
+def estimate_duration(text: str) -> float:
+    return max(1.0, len(text.split()) / WORDS_PER_SECOND)
+
+
+# ----------------------------------------------------------------------------------------------- stage and cursor
+
+CURSOR_POINTS = [(0, 0), (0, 21), (5.5, 16.5), (9.5, 25.5), (13.5, 23.8), (9.5, 15), (16.5, 15)]
+
+
+def draw_cursor(painter, at, ripple) -> None:
+    """The synthetic cursor (white arrow, dark outline) and, while ``ripple`` is 0..1, a click ripple around it."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
+    painter.setRenderHint(QPainter.Antialiasing)
+    if ripple is not None:
+        painter.setPen(QPen(QColor(255, 196, 0, int(220 * (1 - ripple))), 4))
+        painter.setBrush(Qt.NoBrush)
+        r = 8 + 34 * ripple
+        painter.drawEllipse(at, r, r)
+    path = QPainterPath()
+    x, y = at.x(), at.y()
+    path.moveTo(x, y)
+    for px, py in CURSOR_POINTS[1:]:
+        path.lineTo(x + 1.3 * px, y + 1.3 * py)
+    path.closeSubpath()
+    painter.setPen(QPen(QColor(20, 20, 20), 2))
+    painter.setBrush(QColor(255, 255, 255))
+    painter.drawPath(path)
+
+
+class Stage:
+    """The driver: waits, moves the synthetic cursor, clicks and types.
+
+    ``fast``: the dry run (nothing visible, no sleeps). ``sink``: grab mode: no screen involved; every tick the
+    window (and the wizard dialog) is rendered with ``QWidget.grab`` plus the cursor and written to ``sink`` (an
+    ffmpeg stdin) on a virtual clock, 30 frames per second. Otherwise a transparent overlay window paints the
+    cursor on the real screen that ffmpeg records, in real time."""
+
+    def __init__(self, app, fast: bool, geometry=None, sink=None):
+        from PySide6.QtCore import QPointF
+        self.app, self.fast, self.geometry, self.sink = app, fast, geometry, sink
+        self.overlay = None
+        self.win = None
+        self.vt = 0.0          # virtual seconds (grab mode)
+        self.pace = 1.0        # scales cursor glides, ripples and pauses so a busy phase fits its narration
+        self.ticks = 0
+        self._shot = None
+        self.pos = QPointF(0, 0)
+        self.ripple_t = None
+        if not fast and sink is None:
+            self.overlay = CursorOverlay(geometry)
+        if not fast:
+            self.pos = QPointF(geometry.center())
+        self.facts: dict = {}
+
+    # time ----------------------------------------------------------------------------------------------------
+    def now(self) -> float:
+        return self.vt if self.sink is not None else time.time()
+
+    def tick(self) -> None:
+        """One frame of waiting."""
+        self.app.processEvents()
+        if self.sink is not None:
+            if self.ticks % 2 == 0 or self._shot is None:   # the widgets at 15 Hz, the cursor at 30 Hz
+                self._shot = self._render()
+            self.sink.write(self._frame_bytes())
+            self.ticks += 1
+            self.vt += 1.0 / FPS
+        else:
+            time.sleep(0.008)
+
+    def wait(self, seconds: float) -> None:
+        if self.fast:
+            self.app.processEvents()
+            return
+        end = self.now() + seconds
+        while self.now() < end:
+            self.tick()
+        self.app.processEvents()
+
+    DRIFT = ((70, 35), (-50, 60), (-80, -25), (40, -60))   # offsets a hovering cursor visits, in pixels
+
+    def drift(self, seconds: float) -> None:
+        """Wait ``seconds`` with the cursor gliding slowly around where it is (a presenter's hand never freezes),
+        so a long sentence over a static screen still shows movement. Nothing in a dry run."""
+        if self.fast:
+            self.app.processEvents()
+            return
+        from PySide6.QtCore import QPointF
+        end = self.now() + seconds
+        i = 0
+        while end - self.now() > 0.3:
+            dx, dy = self.DRIFT[i % len(self.DRIFT)]
+            g = self.geometry
+            p = QPointF(min(max(self.pos.x() + dx, g.x() + 40), g.x() + g.width() - 40),
+                        min(max(self.pos.y() + dy, g.y() + 40), g.y() + g.height() - 40))
+            self.goto(p, min(1.4, end - self.now()))
+            i += 1
+        self.wait(max(0.0, end - self.now()))
+
+    def wait_until(self, done: Callable[[], bool], timeout: float = 300.0) -> None:
+        """Keep rendering frames until ``done()`` (a background job finished)."""
+        end = time.monotonic() + timeout
+        while not done() and time.monotonic() < end:
+            if self.fast:
+                self.app.processEvents()
+                time.sleep(0.005)
+            else:
+                self.tick()
+        self.app.processEvents()
+
+    def wait_tasks(self) -> None:
+        self.wait_until(lambda: not (self.win.tasks.busy or self.win.tasks.stopping))
+
+    def settle(self, n: int = 12) -> None:
+        for _ in range(n):
+            self.app.processEvents()
+
+    # grab mode -----------------------------------------------------------------------------------------------
+    def _render(self):
+        from PySide6.QtCore import QPoint, Qt
+        from PySide6.QtGui import QColor, QImage, QPainter
+        img = self.win.grab().toImage().convertToFormat(QImage.Format_RGB32)
+        wiz = getattr(self.win, "wizard", None)
+        if wiz is not None and wiz.isVisible():
+            p = QPainter(img)
+            p.fillRect(img.rect(), QColor(0, 0, 0, 90))
+            shot = wiz.grab()
+            p.drawPixmap(QPoint(wiz.x() - self.geometry.x(), wiz.y() - self.geometry.y()), shot)
+            p.end()
+        return img
+
+    def _frame_bytes(self) -> bytes:
+        from PySide6.QtGui import QPainter
+        img = self._shot.copy()
+        p = QPainter(img)
+        draw_cursor(p, self.pos - self.geometry.topLeft(), self.ripple_t)
+        p.end()
+        assert img.bytesPerLine() == 4 * img.width()
+        return bytes(img.constBits())
+
+    # cursor --------------------------------------------------------------------------------------------------
+    def goto(self, target, seconds: float = 0.55) -> None:
+        """Glide the synthetic cursor to ``target`` (a global QPoint/QPointF); nothing in a dry run."""
+        if self.fast:
+            return
+        from PySide6.QtCore import QPointF
+        a, b = QPointF(self.pos), QPointF(target)
+        t0 = self.now()
+        while True:
+            f = min(1.0, (self.now() - t0) / (seconds * self.pace))
+            e = f * f * (3 - 2 * f)
+            self.pos = a + (b - a) * e
+            if self.overlay:
+                self.overlay.set_cursor(self.pos)
+                self.overlay.raise_()
+            self.tick()
+            if f >= 1.0:
+                break
+
+    def ripple(self) -> None:
+        if self.fast:
+            return
+        t0 = self.now()
+        dur = 0.38 * self.pace
+        while self.now() - t0 < dur:
+            self.ripple_t = (self.now() - t0) / dur
+            if self.overlay:
+                self.overlay.set_ripple(self.ripple_t)
+            self.tick()
+        self.ripple_t = None
+        if self.overlay:
+            self.overlay.set_ripple(None)
+
+    @staticmethod
+    def centre(widget):
+        return widget.mapToGlobal(widget.rect().center())
+
+    @staticmethod
+    def cell_point(table, row: int, col: int):
+        table.scrollTo(table.model().index(row, col))
+        rect = table.visualRect(table.model().index(row, col))
+        return table.viewport().mapToGlobal(rect.center())
+
+    def click(self, widget) -> None:
+        """Move to a button/checkbox/tab, ripple, then trigger it."""
+        self.goto(self.centre(widget))
+        self.ripple()
+        widget.click()
+        self.settle()
+
+    def pick(self, combo, data) -> None:
+        self.goto(self.centre(combo))
+        self.ripple()
+        idx = combo.findData(data)
+        if idx < 0:
+            raise KeyError(f"no combo entry for {data!r}")
+        combo.setCurrentIndex(idx)
+        self.settle()
+
+    def set_cell(self, grid_table, row: int, col: int, text: str) -> None:
+        """Type ``text`` into an item cell of a QTableWidget."""
+        self.goto(self.cell_point(grid_table, row, col), 0.4)
+        self.ripple()
+        grid_table.item(row, col).setText(text)
+        self.settle()
+        self.wait(0.25 * self.pace)
+
+    def place_dialog(self, dlg) -> None:
+        """Show the wizard dialog centred on the recorded screen (frameless and on top when the screen is real)."""
+        if self.fast:
+            return
+        from PySide6.QtCore import Qt
+        w, h, g = 1500, 900, self.geometry
+        if self.sink is None:
+            dlg.setWindowFlags(dlg.windowFlags() | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
+            dlg.setAttribute(Qt.WA_ShowWithoutActivating)
+        dlg.setGeometry(g.x() + (g.width() - w) // 2, g.y() + (g.height() - h) // 2, w, h)
+        dlg.show()
+        if self.overlay:
+            self.overlay.raise_()
+        self.settle()
+
+    def go_to(self, win, index) -> None:
+        item = win.tree_item(index)
+        if item is not None and not self.fast:
+            rect = win.tree.visualItemRect(item)
+            self.goto(win.tree.viewport().mapToGlobal(rect.center()))
+            self.ripple()
+        win.go_to(index)
+        self.settle()
+
+
+class CursorOverlay:
+    """A transparent, click-through, always-on-top window over the whole recorded screen that paints the cursor."""
+
+    def __init__(self, geometry):
+        from PySide6.QtCore import QPointF, Qt
+        from PySide6.QtGui import QPainter
+        from PySide6.QtWidgets import QWidget
+
+        outer = self
+
+        class W(QWidget):
+            def paintEvent(self, _):
+                p = QPainter(self)
+                draw_cursor(p, outer.at, outer.ripple)
+                p.end()
+
+        self.ripple = None
+        self.at = QPointF(0, 0)
+        self.geometry = geometry
+        self.w = W(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowTransparentForInput
+                   | Qt.WindowDoesNotAcceptFocus | Qt.Tool)
+        self.w.setAttribute(Qt.WA_TranslucentBackground)
+        self.w.setAttribute(Qt.WA_ShowWithoutActivating)
+        self.w.setAttribute(Qt.WA_TransparentForMouseEvents)
+        self.w.setGeometry(geometry)
+        self.w.show()
+
+    def set_cursor(self, global_pos) -> None:
+        self.at = global_pos - self.geometry.topLeft()
+        self.w.update()
+
+    def set_ripple(self, t) -> None:
+        self.ripple = t
+        self.w.update()
+
+    def raise_(self) -> None:
+        self.w.raise_()
+
+    def close(self) -> None:
+        self.w.close()
+
+
+# ----------------------------------------------------------------------------------------------- the scenario steps
+
+@dataclass
+class Step:
+    phase: str
+    sentences: list[str]
+    acts: list[Callable] = field(default_factory=list)   # each act(budget_seconds); paced over the sentences
+
+
+OBJECTIVE = {"tablet": "characterization", "helicopter_screening": "screening", "cress": "screening"}
+
+
+class Run:
+    """Everything a scenario run touches: the window, the stage and the scenario files."""
+
+    def __init__(self, win, st: Stage, folder: Path):
+        self.win, self.st, self.folder = win, st, folder
+        self.key = key_of(folder.name)
+        self.design = read_json(folder, "design.json")
+        self.fit = read_json(folder, "fit.json")
+        self.opt = read_json(folder, "optimize.json")
+        self.data = read_csv(folder / "data.csv")
+        self.design_csv = read_csv(folder / "design.csv")
+        self.wiz = None
+        self.facts = st.facts
+
+
+def build_steps(run: Run) -> list[Step]:
+    """The scenario as a list of narrated steps. One list for the dry run and for the recording."""
+    from doe_gui.mainwindow import ANALYSIS, OPTIMIZE, WORKSHEET
+    from doe_gui.pages.analysis_page import AnalysisPage
+    from doe_gui.pages.optimize_page import OptimizePage
+    from doe_gui.pages.worksheet_page import WorksheetPage
+
+    win, st, d, f, o = run.win, run.st, run.design, run.fit, run.opt
+    dd = d["design"]
+    narr = NARRATION[run.key]
+    derived = f.get("derived", {})
+
+    def intro_act(_b):
+        action = win.toolbar_actions[0]
+        w = win.toolbar.widgetForAction(action)
+        if w is not None:
+            st.goto(st.centre(w), 0.8)
+            st.ripple()
+        run.wiz = win.new_design()
+        run.wiz.project.design["seed"] = dd["seed"]   # the design of design.csv, row for row
+        st.place_dialog(run.wiz)
+        st.wait(0.6)
+
+    def objective_act(_b):
+        wiz = run.wiz
+        st.click(wiz.tiles[OBJECTIVE.get(run.key, "rsm")])
+        st.click(wiz.next_btn)
+
+    def responses_acts() -> list[Callable]:
+        acts = []
+        goals = o["goals"]
+
+        def one(i, name):
+            def act(_b):
+                grid = run.wiz.responses
+                t = grid.table
+                st.set_cell(t, i, 0, name)
+                g = goals.get(name)
+                if name in derived:
+                    st.set_cell(t, i, 8, derived[name])
+                if g:
+                    st.pick(t.cellWidget(i, 4), g["goal"])
+                    for col, k in ((5, "low"), (6, "target"), (7, "high")):
+                        if k in g:
+                            st.set_cell(t, i, col, str(g[k]))
+            return act
+
+        for i, name in enumerate(f["responses"]):
+            acts.append(one(i, name))
+        acts.append(lambda _b: st.click(run.wiz.next_btn))
+        return acts
+
+    def factor_acts() -> list[Callable]:
+        acts = []
+
+        def one(i, fac):
+            def act(_b):
+                t = run.wiz.factors.table
+                st.set_cell(t, i, 0, fac["name"])
+                if fac.get("kind") == "categorical":
+                    st.pick(t.cellWidget(i, 3), "categorical")
+                    st.set_cell(t, i, 4, ", ".join(fac["levels"]))
+                else:
+                    st.set_cell(t, i, 4, f"{fac['low']} - {fac['high']}")
+            return act
+
+        for i, fac in enumerate(d["factors"]):
+            acts.append(one(i, fac))
+        if dd.get("constraints"):
+            def constraint(_b):
+                wiz = run.wiz
+                st.click(wiz.constraint_check)
+                if not wiz.project.constraints:   # ticking the box already adds the first empty row
+                    st.click(wiz.constraints.add_btn)
+                st.settle()
+                t = wiz.constraints.table
+                names = wiz.constraints.names()
+                for c in dd["constraints"]:
+                    for n, v in c["coefficients"].items():
+                        st.set_cell(t, 0, names.index(n), str(v))
+                    st.set_cell(t, 0, len(names) + 1, str(c["rhs"]))
+            acts.append(constraint)
+        return acts
+
+    def wait_candidates():
+        wiz = run.wiz
+        st.wait_until(lambda: not wiz._recompute.isActive() and not wiz._busy)
+        st.wait_tasks()
+        st.settle()
+
+    def design_acts() -> list[Callable]:
+        def options(_b):
+            wiz = run.wiz
+            st.click(wiz.next_btn)   # factors -> design: the candidates compute while the design phase is spoken
+            wait_candidates()
+            if dd.get("model") and wiz.model_combo.findData(dd["model"]) >= 0:
+                st.pick(wiz.model_combo, dd["model"])
+            cp = dd.get("center_points", 0)
+            if wiz.center_spin.value() != cp:
+                st.goto(st.centre(wiz.center_spin))
+                st.ripple()
+                wiz.center_spin.setValue(cp)
+            if dd["type"] == "d_optimal":
+                st.goto(st.centre(wiz.dopt_runs))
+                st.ripple()
+                wiz.dopt_runs.setValue(dd["runs"])
+            if dd["type"] == "plackett_burman":
+                st.pick(wiz.pb_combo, dd["runs"])
+            wait_candidates()
+
+        def choose(_b):
+            wiz = run.wiz
+            pick = None
+            for c in (wiz.candidates or {}).get("candidates", []):
+                r = c["request"]
+                if r["type"] == dd["type"] and (not dd.get("variant") or r.get("variant") == dd["variant"]) \
+                        and (dd["type"] != "fractional_factorial" or r.get("p", dd["p"]) == dd["p"]):
+                    pick = c["key"]
+                    break
+            if pick is None:
+                raise RuntimeError(f"no candidate for {dd['type']}")
+            wiz.select_candidate(pick)
+            it = wiz.table.currentItem()
+            if it is not None and not st.fast:
+                st.goto(wiz.table.viewport().mapToGlobal(wiz.table.visualItemRect(it).center()))
+                st.ripple()
+            st.settle()
+            st.wait(0.5)
+
+        def go(_b):
+            st.click(run.wiz.next_btn)
+            st.wait(0.8)
+
+        def finish(_b):
+            wiz = run.wiz
+            st.goto(st.centre(wiz.finish_btn))
+            st.ripple()
+            wiz.finish()
+            st.wait_tasks()
+            st.settle()
+            st.wait(0.8)
+
+        return [options, choose, go, finish]
+
+    def data_acts() -> list[Callable]:
+        def fill(budget):
+            ws = win.page(WorksheetPage)
+            st.settle()
+            rows = ws.rows
+            factor_names = [x["name"] for x in d["factors"]]
+            resp = [r for r in f["responses"] if r not in derived]
+            todo = list(run.data)
+            order = []
+            for r, row in enumerate(rows):
+                for j, rec in enumerate(todo):
+                    if all(_same(row.get(n), rec[n]) for n in factor_names):
+                        order.append((r, rec))
+                        todo.pop(j)
+                        break
+                else:
+                    order.append((r, None))
+            by_order = {int(dr["run_order"]): dr for dr in run.design_csv}   # the random run order of design.csv
+            run.facts["same_run_order"] = len(rows) == len(run.design_csv) and all(
+                int(row["run_order"]) in by_order and int(by_order[int(row["run_order"])]["std_order"]) == int(row["std_order"])
+                and all(_same(row.get(n), by_order[int(row["run_order"])][n]) for n in factor_names) for row in rows)
+            run.facts["unmatched_rows"] = sum(1 for _, rec in order if rec is None)
+            run.facts["unmatched_data"] = len(todo)
+            per = max(0.0, (budget - 1.0) / max(1, len(order)))
+            for r, rec in order:
+                if rec is None:
+                    continue
+                t0 = st.now()
+                for name in resp:
+                    c = ws.columns.index(name)
+                    st.goto(st.cell_point(ws.table, r, c), min(0.3, per))
+                    ws.edit_cell(r, c, rec[name])
+                    st.settle(4)
+                if not st.fast:
+                    st.wait(max(0.0, per - (st.now() - t0)))
+            st.settle()
+            run.facts["design_matches"] = run.facts["unmatched_rows"] == 0 and run.facts["unmatched_data"] == 0
+
+        return [lambda _b: st.go_to(win, WORKSHEET), fill]
+
+    def fit_acts() -> list[Callable]:
+        def go(_b):
+            st.go_to(win, ANALYSIS)
+
+        def do_fit(_b):
+            page = win.page(AnalysisPage)
+            st.click(page.fit_btn)
+            st.wait_tasks()
+            page.wait_charts()
+            st.settle()
+            st.wait(1.0)
+            run.facts["summary"] = _table_text(page.summary_table)
+            run.facts["refine"] = _table_text(page.refine_table)
+            run.facts["refine_checked"] = page.refine_check.isChecked()
+
+        return [go, do_fit]
+
+    def optimum_acts() -> list[Callable]:
+        def go(_b):
+            st.go_to(win, OPTIMIZE)
+
+        def mc(_b):
+            page = win.page(OptimizePage)
+            m = o.get("monte_carlo")
+            if not m:
+                return
+            for name, dist in m["distributions"].items():
+                names = [page.factor_table.item(i, 0).text() for i in range(page.factor_table.rowCount())]
+                row = next(i for i, n in enumerate(names) if n.endswith(name) or n == name)
+                st.pick(page.factor_table.cellWidget(row, 4), dist["type"])
+                st.set_cell(page.factor_table, row, 5, str(dist["sd"]))
+            if not page.mc_check.isChecked():   # a distribution on a factor may already tick it
+                st.click(page.mc_check)
+            page.mc_n.setValue(m["n"])
+            page.mc_seed.setValue(m["seed"])
+            page.noise_check.setChecked(bool(m.get("residual_noise", True)))
+
+        def go_opt(_b):
+            page = win.page(OptimizePage)
+            st.click(page.opt_btn)
+            st.wait_tasks()
+            page.wait_charts()
+            st.settle()
+            st.wait(1.0)
+            run.facts["best"] = _table_dict(page.best_table)
+            run.facts["pred"] = _table_dict(page.pred_table)
+            run.facts["desirability"] = page.desir_label.text()
+            run.facts["pof"] = page.pof_label.text()
+            run.facts["goals"] = _table_text(page.goal_table)
+
+        def show(_b):
+            st.wait(0.5)
+            page = win.page(OptimizePage)
+            page.scroll.verticalScrollBar().setValue(0)
+            st.settle()
+
+        return [go, mc, go_opt, show]
+
+    acts = {"intro": [intro_act], "objective": [objective_act], "responses": responses_acts(),
+            "factors": factor_acts(), "design": design_acts(), "data": data_acts(), "fit": fit_acts(),
+            "optimum": optimum_acts(), "outro": [lambda _b: st.wait(0.5)]}
+    return [Step(ph, narr[ph], acts[ph]) for ph in PHASES]
+
+
+def _same(a, b) -> bool:
+    if isinstance(a, str) or isinstance(b, str):
+        return str(a) == str(b)
+    try:
+        return abs(float(a) - float(b)) < 1e-9 * max(1.0, abs(float(b)))
+    except (TypeError, ValueError):
+        return False
+
+
+def _table_text(table) -> list[list[str]]:
+    rows = []
+    for r in range(table.rowCount()):
+        rows.append([(table.item(r, c).text() if table.item(r, c) else "") for c in range(table.columnCount())])
+    return rows
+
+
+def _table_dict(table) -> dict[str, list[str]]:
+    return {row[0]: row[1:] for row in _table_text(table) if row}
+
+
+# ----------------------------------------------------------------------------------------------- running
+
+@dataclass
+class Timing:
+    """Wall-clock moment (``time.time()``) at which each sentence started, with its duration."""
+    sentences: list[tuple[float, str, float]] = field(default_factory=list)
+    phases: list[str] = field(default_factory=list)
+
+
+def run_steps(run: Run, steps: list[Step], duration_of: Callable[[str], float], timing: Timing | None = None) -> Timing:
+    """Execute the steps: each sentence is "spoken" back to back while the phase's acts are paced over it."""
+    timing = timing or Timing()
+    st = run.st
+    for step in steps:
+        timing.phases.append(step.phase)
+        durs = [duration_of(s) for s in step.sentences]
+        total = sum(durs) + GAP * len(durs)
+        phase_start = st.now()
+        wall0 = phase_start
+        offset = 0.0
+        for s, dur in zip(step.sentences, durs):
+            timing.sentences.append((wall0 + offset, s, dur))
+            offset += dur + GAP
+        slot = total / max(1, len(step.acts))
+        st.pace = min(1.0, max(0.3, slot / ACT_NATURAL))   # a phase with many acts and little speech moves faster
+        for i, act in enumerate(step.acts):
+            act(slot)
+            if not st.fast:
+                st.drift(max(0.0, phase_start + slot * (i + 1) - st.now()))
+        if not st.fast:
+            st.drift(max(0.0, phase_start + total - st.now()))
+    return timing
+
+
+def make_window(tmp: Path, st_factory):
+    """The app window with isolated settings. Returns (app, win, settings)."""
+    from PySide6.QtCore import QSettings
+    os.environ["DOE_LANG"] = "en"   # the videos are English; must be set before doe_gui is imported
+    from doe_gui.app import make_app
+    from doe_gui.mainwindow import START, MainWindow
+
+    app = make_app()
+    settings = QSettings(str(tmp / "settings.ini"), QSettings.IniFormat)
+    settings.setValue("theme", "vivid")   # the app default, whatever the OS colour scheme is
+    win = MainWindow(settings=settings, interactive=False)
+    return app, win, START
+
+
+def run_scenario(folder: Path, fast: bool, geometry=None, duration_of=None, tmp: Path | None = None,
+                 on_ready: Callable | None = None, hold: float = 3.0, sink=None) -> tuple[dict, Timing]:
+    """Drive one scenario; ``fast`` is the dry run. ``on_ready`` (recording) is called once the window is up and
+    returns after the capture started. Returns (facts, timing)."""
+    from PySide6.QtCore import Qt
+    own = tmp is None
+    tmp = Path(tempfile.mkdtemp(prefix="doe-footage-")) if own else tmp
+    try:
+        app, win, START = make_window(tmp, None)
+        st = Stage(app, fast, geometry, sink)
+        st.win = win
+        if not fast:
+            if sink is None:   # the real secondary screen: a frameless window that fills it
+                win.setWindowFlags(Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
+                win.setAttribute(Qt.WA_ShowWithoutActivating)
+            win.setGeometry(geometry)
+        else:
+            win.resize(1600, 900)
+        win.show()
+        win.go_to(START)
+        st.wait(1.2)
+        if on_ready:
+            on_ready()
+        run = Run(win, st, folder)
+        steps = build_steps(run)
+        timing = run_steps(run, steps, duration_of or estimate_duration)
+        st.wait(hold)
+        timing.end = st.now()
+        facts = dict(st.facts)
+        facts["messages"] = list(getattr(win, "messages", []))
+        facts["project_name"] = win.project.name if hasattr(win.project, "name") else ""
+        return facts, timing
+    finally:
+        try:
+            if "st" in locals() and st.overlay:
+                st.overlay.close()
+            if "win" in locals():
+                win.close()
+        except Exception:   # noqa: BLE001 - cleanup only
+            pass
+        if own:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
+# ----------------------------------------------------------------------------------------------- capture and mux
+
+def secondary_geometry(index: int | None = None):
+    """Geometry (logical == physical on the secondary monitor at 100 % scale) of the screen to record."""
+    from PySide6.QtWidgets import QApplication
+    screens = QApplication.screens()
+    primary = QApplication.primaryScreen()
+    if index is not None:
+        scr = screens[index]
+    else:
+        others = [s for s in screens if s != primary]
+        if not others:
+            raise SystemExit("only one screen found: refusing to record the primary monitor (use --screen N)")
+        scr = others[0]
+    if scr == primary:
+        raise SystemExit("refusing to record the primary monitor")
+    g = scr.geometry()
+    ratio = scr.devicePixelRatio()
+    if (g.width(), g.height()) != (1920, 1080) or ratio != 1.0:
+        raise SystemExit(f"screen {scr.name()} is {g.width()}x{g.height()} at scale {ratio}: need 1920x1080 at 100 %")
+    return g
+
+
+def capture_command(geometry, out: Path) -> list[str]:
+    return ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-f", "gdigrab", "-framerate", str(FPS),
+            "-use_wallclock_as_timestamps", "1", "-draw_mouse", "0", "-offset_x", str(geometry.x()),
+            "-offset_y", str(geometry.y()), "-video_size", f"{geometry.width()}x{geometry.height()}",
+            "-i", "desktop", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "14", "-pix_fmt", "yuv420p",
+            "-copyts", str(out)]
+
+
+def first_pts(video: Path) -> float:
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=start_time",
+                          "-of", "csv=p=0", str(video)], capture_output=True, text=True, check=True).stdout.strip()
+    return float(out)
+
+
+def mux_command(raw: Path, timing: Timing, voice: Voice, t0: float, out: Path, duration: float) -> list[str]:
+    cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", str(raw)]
+    parts = []
+    for i, (start, text, _dur) in enumerate(timing.sentences, 1):
+        cmd += ["-i", str(voice.path(text))]
+        ms = max(0, int(round((start - t0) * 1000)))
+        parts.append(f"[{i}:a]aresample=48000,aformat=channel_layouts=mono,adelay={ms}:all=1[a{i}]")
+    n = len(timing.sentences)
+    mix = "".join(f"[a{i}]" for i in range(1, n + 1)) + f"amix=inputs={n}:normalize=0:duration=longest,apad[aout]"
+    video = f"[0:v]fps={FPS},scale=1920:1080:flags=lanczos,format=yuv420p[v]"
+    cmd += ["-filter_complex", ";".join([video] + parts + [mix]), "-map", "[v]", "-map", "[aout]", "-t", f"{duration:.3f}",
+            "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-r", str(FPS), "-c:a", "aac", "-b:a", "192k",
+            "-ar", "48000", "-movflags", "+faststart", str(out)]
+    return cmd
+
+
+def grab_command(out: Path) -> list[str]:
+    """ffmpeg reading raw frames from a pipe (the grab mode)."""
+    return ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgra",
+            "-video_size", "1920x1080", "-framerate", str(FPS), "-i", "-", "-c:v", "libx264", "-preset", "ultrafast",
+            "-crf", "14", "-pix_fmt", "yuv420p", str(out)]
+
+
+def screen_capture_works(geometry) -> bool:
+    """Probe: can ffmpeg read the screen at all (a locked or non-interactive session cannot)?"""
+    probe = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "gdigrab", "-framerate", "5",
+                            "-offset_x", str(geometry.x()), "-offset_y", str(geometry.y()), "-video_size",
+                            f"{geometry.width()}x{geometry.height()}", "-i", "desktop", "-frames:v", "2", "-f", "null",
+                            "-"], capture_output=True, text=True)
+    return probe.returncode == 0
+
+
+def record(folder: Path, voice: Voice, geometry, mode: str = "screen", keep: Path | None = None,
+           runner: Callable = None, spawn: Callable = subprocess.Popen, mux: Callable = subprocess.run,
+           out: Path | None = None, hold: float = 3.0) -> Path:
+    """Record one scenario to ``<folder>/footage.mp4`` (or ``out``). ``mode``: "screen" (gdigrab of ``geometry`` in
+    real time) or "grab" (frames rendered by Qt on a virtual clock, nothing on any monitor). ``runner``/``spawn``/
+    ``mux`` are injectable so the tests can run this exact path without ffmpeg; ``hold`` is the still end."""
+    runner = runner or run_scenario
+    out = out or folder / "footage.mp4"
+    work = Path(tempfile.mkdtemp(prefix="doe-footage-"))
+    raw = work / "raw.mkv"
+    proc = None
+    sink = None
+
+    def start_capture():
+        nonlocal proc
+        proc = spawn(capture_command(geometry, raw), stdin=subprocess.PIPE)
+        time.sleep(1.5)
+
+    try:
+        if mode == "grab":
+            proc = spawn(grab_command(raw), stdin=subprocess.PIPE)
+            sink = proc.stdin
+        facts, timing = runner(folder, False, geometry, duration_of=voice.duration, tmp=work,
+                               on_ready=start_capture if mode == "screen" else None, sink=sink, hold=hold)
+    finally:
+        if proc is not None:
+            try:
+                if mode == "grab":
+                    proc.stdin.close()
+                else:
+                    proc.stdin.write(b"q")
+                    proc.stdin.flush()
+            except OSError:
+                pass
+            proc.wait(timeout=600)
+    if mode == "grab":
+        t0 = 0.0
+    else:
+        t0 = first_pts(raw)
+        if t0 < 1e8:    # relative timestamps: the capture does not carry the wall clock; cannot align the narration
+            raise RuntimeError("capture timestamps are not wall-clock; cannot align the narration")
+    duration = max(timing.end - t0, 1.0)
+    mux(mux_command(raw, timing, voice, t0, out, duration), check=True)
+    if keep:
+        shutil.copy(raw, keep / f"{folder.name}.raw.mkv")
+    shutil.rmtree(work, ignore_errors=True)
+    return out
+
+
+# ----------------------------------------------------------------------------------------------- explainer video
+
+APP_HOLD = 1.5   # the app part of an explained video ends shorter: the recipe card follows, not the end
+
+
+def motion():
+    return _load("motion_graphics", TUT / "motion_graphics.py")
+
+
+def explainer_parts(duration_of: Callable[[str], float]):
+    """The motion-graphics scenes before and after the app part (``EXPLAINER_ORDER`` around "app")."""
+    mg = motion()
+    order = list(script.EXPLAINER_ORDER)
+    i = order.index("app")
+    return mg.timeline(order[:i], duration_of), mg.timeline(order[i + 1:], duration_of, last_hold=mg.END_HOLD)
+
+
+def concat_command(parts: list[Path], out: Path) -> list[str]:
+    """Join the narrated parts (each H.264 + mono AAC) into the final video, re-encoded once."""
+    cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error"]
+    for part in parts:
+        cmd += ["-i", str(part)]
+    pre = [f"[{i}:v]fps={FPS},scale=1920:1080:flags=lanczos,setsar=1,format=yuv420p[v{i}];"
+           f"[{i}:a]aresample=48000,aformat=channel_layouts=mono[a{i}]" for i in range(len(parts))]
+    joined = "".join(f"[v{i}][a{i}]" for i in range(len(parts))) + f"concat=n={len(parts)}:v=1:a=1[v][a]"
+    cmd += ["-filter_complex", ";".join(pre + [joined]), "-map", "[v]", "-map", "[a]", "-c:v", "libx264",
+            "-preset", "medium", "-crf", "20", "-r", str(FPS), "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
+            "-movflags", "+faststart", str(out)]
+    return cmd
+
+
+def record_explained(folder: Path, voice: Voice, geometry, mode: str = "screen", runner: Callable = None,
+                     spawn: Callable = subprocess.Popen, mux: Callable = subprocess.run, render: Callable = None) -> Path:
+    """The general-audience video: narrated motion graphics, the app recording (``record``, unchanged), the recipe
+    card; joined into ``<folder>/footage.mp4``."""
+    mg = motion()
+    work = Path(tempfile.mkdtemp(prefix="doe-explainer-"))
+    if render is None:
+        renderer = mg.Renderer(mg.load_facts(folder))
+        render = lambda scenes, path: mg.render_video(renderer, scenes, path, spawn=spawn)   # noqa: E731
+    before, after = explainer_parts(voice.duration)
+    parts = []
+    for name, scenes in (("explainer", before), ("card", after)):
+        silent, voiced = work / f"{name}.mkv", work / f"{name}.mp4"
+        render(scenes, silent)
+        end = scenes[-1].offset + scenes[-1].frames / FPS
+        mux(mux_command(silent, Timing(sentences=mg.sentence_times(scenes)), voice, 0.0, voiced, end), check=True)
+        parts.append(voiced)
+    app = record(folder, voice, geometry, mode, runner=runner, spawn=spawn, mux=mux, out=work / "app.mp4",
+                 hold=APP_HOLD)
+    out = folder / "footage.mp4"
+    mux(concat_command([parts[0], app, parts[1]], out), check=True)
+    shutil.rmtree(work, ignore_errors=True)
+    return out
+
+
+def explainer_dry_run(folder: Path, stride: int = 10) -> dict:
+    """Render the explainer scenes offscreen (every ``stride``-th frame) with estimated voice durations; returns
+    the scene list and what the recipe card shows."""
+    mg = motion()
+    renderer = mg.Renderer(mg.load_facts(folder))
+    before, after = explainer_parts(estimate_duration)
+    sizes = []
+    n = mg.render_segment(renderer, before + after, lambda b: sizes.append(len(b)), stride=stride)
+    log = []
+    card = after[-1]
+    renderer.frame(card, card.duration - 1 / FPS, log)
+    return {"scenes": [[s.key, s.frames] for s in before + after], "rendered": n, "frame_bytes": sorted(set(sizes)),
+            "sentences": [s for sc in before + after for s in sc.sentences],
+            "card": [e["text"] for e in log if "text" in e]}
+
+
+# ----------------------------------------------------------------------------------------------- command line
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--all", action="store_true", help="every scenario")
+    ap.add_argument("--scenario", action="append", default=[], metavar="NN_KEY", help="e.g. 01_tablet (repeatable)")
+    ap.add_argument("--dry-run", action="store_true", help="drive the GUI offscreen: no ffmpeg, no text to speech")
+    ap.add_argument("--voice-id", default=DEFAULT_VOICE)
+    ap.add_argument("--model", default=DEFAULT_MODEL)
+    ap.add_argument("--capture", choices=("auto", "screen", "grab"), default="auto",
+                    help="screen: ffmpeg gdigrab of the secondary monitor; grab: Qt renders the frames offscreen "
+                         "(no monitor needed); auto: screen when ffmpeg can read it, else grab")
+    ap.add_argument("--screen", type=int, default=None, help="index of the screen to record (default: the non-primary one)")
+    ap.add_argument("--list", action="store_true", help="list the scenarios and exit")
+    ap.add_argument("--facts-json", type=Path, default=None, metavar="FILE",
+                    help="dry run: also write the on-screen numbers and the spoken sentences of every scenario here")
+    a = ap.parse_args(argv)
+    found = scenarios()
+    if a.list:
+        print("\n".join(found))
+        return 0
+    chosen = list(found) if a.all else a.scenario
+    if not chosen:
+        ap.error("give --all or --scenario NN_KEY")
+    for name in chosen:
+        if name not in found:
+            ap.error(f"unknown scenario {name!r}; known: {', '.join(found)}")
+    voice = Voice(a.voice_id, a.model)
+    mode, geometry = "grab", None
+    if a.dry_run or a.capture == "grab":
+        os.environ["QT_QPA_PLATFORM"] = "offscreen"   # before any QApplication exists: nothing reaches a monitor
+    if not a.dry_run:
+        if shutil.which("ffmpeg") is None:
+            ap.error("ffmpeg not found")
+        if a.capture == "grab":
+            from PySide6.QtCore import QRect
+            geometry = QRect(0, 0, 1920, 1080)
+        else:
+            os.environ["DOE_LANG"] = "en"
+            from doe_gui.app import make_app
+            make_app()
+            geometry = secondary_geometry(a.screen)
+            if screen_capture_works(geometry):
+                mode = "screen"
+            elif a.capture == "screen":
+                ap.error("ffmpeg cannot read the screen in this session (locked or non-interactive); use --capture grab")
+            else:
+                print("note: ffmpeg cannot read the screen in this session; rendering the frames offscreen instead")
+                rest = list(argv if argv is not None else sys.argv[1:])
+                cmd = [sys.executable, str(Path(__file__).resolve()), *rest, "--capture", "grab"]
+                return subprocess.run(cmd, check=False).returncode   # a fresh process: the offscreen platform
+    dumped = {}
+    for name in chosen:
+        if a.dry_run:
+            facts, timing = run_scenario(found[name], True)
+            dumped[name] = {"facts": facts, "phases": timing.phases, "sentences": [t for _, t, _ in timing.sentences]}
+            if key_of(name) == script.EXPLAINER_KEY:
+                dumped[name]["explainer"] = ex = explainer_dry_run(found[name])
+                print(f"{name}: explainer dry run ok, {len(ex['scenes'])} scenes, {ex['rendered']} frames rendered")
+            print(f"{name}: dry run ok, {len(timing.sentences)} sentences, optimum {facts.get('best')}")
+        elif key_of(name) == script.EXPLAINER_KEY:
+            out = record_explained(found[name], voice, geometry, mode)
+            print(f"{name}: {out} ({ffprobe_duration(out):.1f} s, {mode}, with the explainer)")
+        else:
+            out = record(found[name], voice, geometry, mode)
+            print(f"{name}: {out} ({ffprobe_duration(out):.1f} s, {mode})")
+    if a.facts_json:
+        a.facts_json.write_text(json.dumps(dumped, indent=1, ensure_ascii=False, default=str), encoding="utf-8")
+    if not a.dry_run:
+        print(f"ElevenLabs characters billed this run: {voice.billed} ({voice.calls} requests)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

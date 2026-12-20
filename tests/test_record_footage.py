@@ -1,0 +1,389 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Fırat Tekmanlı
+"""The tutorial recorder (``tutorials/record_footage.py``): the dry run drives every scenario through the real GUI and
+the on-screen numbers must be the ones ``tutorials/README.md`` promises. The GUI runs in a subprocess (the recorder
+forces the English UI, which must not leak into the other tests of this process). No ffmpeg, no network, no TTS."""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+TUT = ROOT / "tutorials"
+
+
+def _load(name: str, path: Path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+rf = _load("record_footage_under_test", TUT / "record_footage.py")
+names_guard = _load("forbidden_names_guard", ROOT / "tests" / "test_forbidden_names.py")
+SOURCES = [TUT / "record_footage.py", TUT / "footage_script.py", TUT / "motion_graphics.py"]
+
+
+def num(text: str) -> float:
+    return float(text.replace("%", ""))
+
+
+@pytest.fixture(scope="module")
+def dry(tmp_path_factory):
+    """Every scenario driven through the GUI by ``python tutorials/record_footage.py --all --dry-run``."""
+    out = tmp_path_factory.mktemp("dry") / "facts.json"
+    env = dict(os.environ, QT_QPA_PLATFORM="offscreen")
+    r = subprocess.run([sys.executable, str(TUT / "record_footage.py"), "--all", "--dry-run", "--facts-json", str(out)],
+                       capture_output=True, text=True, env=env, cwd=ROOT, timeout=1500)
+    assert r.returncode == 0, r.stderr[-3000:]
+    return json.loads(out.read_text(encoding="utf-8"))
+
+
+# ------------------------------------------------------------------------- known results from the README
+
+def test_all_nine_scenarios_are_driven(dry):
+    assert sorted(dry) == sorted(rf.scenarios()) and len(dry) == 9
+
+
+def test_worksheet_gets_exactly_the_data_csv_rows(dry):
+    """The GUI built the very design of ``design.csv`` (seed from ``design.json``) and every data row found its run."""
+    for name, d in dry.items():
+        f = d["facts"]
+        assert f["unmatched_rows"] == 0 and f["unmatched_data"] == 0 and f["design_matches"] is True, name
+        assert f["same_run_order"] is True, name   # even the random run order is design.csv's (seed from design.json)
+        assert f["refine_checked"] is True, name   # the README numbers assume "Thin the model"
+
+
+def r2(facts, i=0):
+    return num(facts["summary"][i][1])
+
+
+def test_tablet(dry):
+    f = dry["01_tablet"]["facts"]
+    assert r2(f) == pytest.approx(0.996, abs=0.001)
+    assert [r[0] for r in f["refine"][1:]] == ["WaterTemp*WaterVolume", "WaterVolume*Stirring"]   # thinned: the interaction with stirring stays
+    assert f["best"] == {"WaterTemp": ["50"], "WaterVolume": ["300"], "Stirring": ["Yes"]}
+    assert num(f["pred"]["DissolveTime"][0]) == pytest.approx(41.7, abs=0.2)
+
+
+def test_helicopter_screening(dry):
+    f = dry["02_helicopter_screening"]["facts"]
+    assert r2(f) == pytest.approx(0.976, abs=0.001)
+    assert [r[0] for r in f["refine"][1:]] == ["BodyWidth"]   # the only term thinned away
+
+
+def test_helicopter_ccd(dry):
+    f = dry["03_helicopter_ccd"]["facts"]
+    assert r2(f) == pytest.approx(0.989, abs=0.001)
+    assert num(f["best"]["WingLength"][0]) == pytest.approx(11.2, abs=0.1)
+    assert num(f["best"]["BodyLength"][0]) == pytest.approx(5.4, abs=0.1)
+    assert num(f["pred"]["FlightTime"][0]) == pytest.approx(2.96, abs=0.02)
+
+
+def test_catapult(dry):
+    f = dry["04_catapult"]["facts"]
+    assert r2(f) == pytest.approx(0.997, abs=0.001)
+    assert num(f["best"]["PullAngle"][0]) == pytest.approx(137, abs=0.5)
+    assert num(f["best"]["BandHole"][0]) == pytest.approx(2.7, abs=0.1)
+    assert num(f["best"]["PinPosition"][0]) == pytest.approx(2.4, abs=0.1)
+    assert num(f["pred"]["Distance"][0]) == pytest.approx(250, abs=0.5)
+    assert 0 < num(f["pof"]) < 10   # Monte Carlo ran (sd 3 deg on the angle): the probability of failure is shown
+
+
+def test_popcorn(dry):
+    f = dry["05_popcorn"]["facts"]
+    assert (r2(f, 0), r2(f, 1)) == (pytest.approx(0.993, abs=0.001), pytest.approx(0.998, abs=0.001))
+    assert num(f["best"]["Time"][0]) == pytest.approx(177, abs=1)
+    assert num(f["best"]["Power"][0]) == pytest.approx(78, abs=0.5)
+    assert num(f["best"]["Oil"][0]) == pytest.approx(15, abs=0.1)
+    assert num(f["pred"]["PoppedPct"][0]) == pytest.approx(87, abs=0.5)
+    assert num(f["pred"]["BurntScore"][0]) == pytest.approx(1.95, abs=0.02)
+
+
+def test_cookies(dry):
+    f = dry["06_cookies"]["facts"]
+    assert (r2(f, 0), r2(f, 1)) == (pytest.approx(0.964, abs=0.001), pytest.approx(0.980, abs=0.001))
+    assert f["best"]["Fat"] == ["Butter"]
+    assert num(f["best"]["Sugar"][0]) == pytest.approx(128, abs=1)
+    assert num(f["best"]["OvenTemp"][0]) == pytest.approx(176, abs=1)
+    assert num(f["best"]["BakeTime"][0]) == pytest.approx(12.1, abs=0.1)
+    assert num(f["pred"]["Diameter"][0]) == pytest.approx(8.0, abs=0.05)
+    assert num(f["pred"]["Taste"][0]) == pytest.approx(8.0, abs=0.05)
+    assert num(f["best"]["OvenTemp"][0]) * 0.1 + num(f["best"]["BakeTime"][0]) <= 32 + 1e-6   # the constraint held
+
+
+def test_cress(dry):
+    f = dry["07_cress"]["facts"]
+    assert r2(f) == pytest.approx(0.990, abs=0.001)
+    assert sorted(r[0] for r in f["refine"][1:]) == ["Light", "SeedCount", "Surface"]   # 3 inert dropped; Water, Temperature, Soak, Cover stay
+
+
+def test_turning(dry):
+    f = dry["08_turning"]["facts"]
+    assert r2(f, 0) == pytest.approx(0.999, abs=0.001)
+    assert num(f["best"]["CuttingSpeed"][0]) == pytest.approx(300, abs=0.5)
+    assert num(f["best"]["Feed"][0]) == pytest.approx(0.094, abs=0.001)
+    assert num(f["best"]["DepthOfCut"][0]) == pytest.approx(1.5, abs=0.01)
+    assert num(f["pred"]["Ra"][0]) == pytest.approx(0.75, abs=0.01)
+    removal = f["pred"]["RemovalRate (from formula)"]   # the formula label proves it was not a fitted prediction
+    assert num(removal[0]) == pytest.approx(300 * num(f["best"]["Feed"][0]) * 1.5, abs=0.05) == pytest.approx(42.5, abs=0.1)
+
+
+def test_cake(dry):
+    """The app part of the cake video lands on the README 09 numbers (same precision as printed there)."""
+    f = dry["09_cake"]["facts"]
+    assert (r2(f, 0), r2(f, 1)) == (pytest.approx(0.993, abs=0.001), pytest.approx(0.977, abs=0.001))
+    assert [num(f["best"][k][0]) for k in ("Sugar", "Butter", "OvenTemp", "BakeTime")] == [
+        pytest.approx(141, abs=0.5), pytest.approx(93, abs=0.5), pytest.approx(188, abs=0.5), pytest.approx(35.7, abs=0.05)]
+    assert num(f["pred"]["Taste"][0]) == pytest.approx(7.7, abs=0.05)
+    assert num(f["pred"]["Height"][0]) == pytest.approx(6.1, abs=0.05)
+
+
+def test_cake_explainer_dry_run_renders_every_scene_and_the_card_shows_the_apps_optimum(dry):
+    ex = dry["09_cake"]["explainer"]
+    assert [k for k, _ in ex["scenes"]] == [k for k in rf.script.EXPLAINER_ORDER if k != "app"]
+    assert ex["frame_bytes"] == [1920 * 1080 * 4]
+    assert ex["rendered"] == sum(-(-frames // 10) for _, frames in ex["scenes"])   # every 10th frame of each scene
+    assert ex["sentences"] == [s for k in rf.script.EXPLAINER_ORDER if k != "app" for s in rf.script.EXPLAINER[k]]
+    best = dry["09_cake"]["facts"]["best"]   # what the app itself shows at the end of its part
+    for name, unit in (("Sugar", "g"), ("Butter", "g"), ("OvenTemp", "°C")):
+        assert f"{round(num(best[name][0]))} {unit}" in ex["card"], name
+    assert f"{num(best['BakeTime'][0]):.1f} min" in ex["card"]
+    pred = dry["09_cake"]["facts"]["pred"]
+    assert f"Predicted taste {num(pred['Taste'][0]):.1f} / 10" in ex["card"]
+    assert f"Predicted height {num(pred['Height'][0]):.1f} cm" in ex["card"]
+
+
+def test_narration_is_what_the_dry_run_speaks(dry):
+    """The same step list, in the phase order, speaks exactly the sentences of ``NARRATION``."""
+    for name, d in dry.items():
+        spoken = [s for ph in rf.PHASES for s in rf.NARRATION[rf.key_of(name)][ph]]
+        assert d["phases"] == list(rf.PHASES) and d["sentences"] == spoken, name
+
+
+# ------------------------------------------------------------------------- narration
+
+def test_every_scenario_has_narration():
+    keys = {rf.key_of(n) for n in rf.scenarios()}
+    assert len(keys) == 9 and keys == set(rf.NARRATION)
+    for key, phases in rf.NARRATION.items():
+        assert list(phases) == list(rf.PHASES), key
+        for ph, sentences in phases.items():
+            assert sentences and all(s.strip() and len(s) <= 500 for s in sentences), (key, ph)
+        spoken = " ".join(x for sents in phases.values() for x in sents).lower()
+        early = " ".join(phases["intro"]).lower()
+        if key == "cake":   # the cake video opens with the explainer: its hook is the early moment
+            spoken += " " + " ".join(s for sents in rf.script.EXPLAINER.values() for s in sents).lower()
+            early = " ".join(rf.script.EXPLAINER["hook"]).lower()
+        assert "synthetic" in early, key   # said early ...
+        assert spoken.count("synthetic") == 1, key   # ... and once
+
+
+def test_narration_and_scripts_pass_the_forbidden_names_guard():
+    text = "\n".join([s for ph in rf.NARRATION.values() for sents in ph.values() for s in sents]
+                     + [s for sents in rf.script.EXPLAINER.values() for s in sents])
+    assert names_guard.hits_in_text(text, names_guard.FORBIDDEN_SHA256) == []
+    for p in SOURCES:
+        assert names_guard.hits_in_text(p.read_text(encoding="utf-8"), names_guard.FORBIDDEN_SHA256) == [], p.name
+    probe = frozenset({names_guard.digest("zzforbiddenprobe")})   # the guard sees a planted word in narration form
+    assert names_guard.hits_in_text("Then we say ZzForbiddenProbe aloud.", probe)
+
+
+# ------------------------------------------------------------------------- text to speech cache
+
+def test_tts_cache_is_per_sentence_and_free_on_a_hit(tmp_path, monkeypatch):
+    calls = []
+
+    class Resp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self):
+            return b"ID3fake"
+
+    monkeypatch.setenv("ELEVENLABS_API_KEY", "test-key-not-real")
+    monkeypatch.setattr(rf.urllib.request, "urlopen", lambda req, timeout=0: (calls.append(req), Resp())[1])
+    v = rf.Voice(cache=tmp_path)
+    first = v.synth("Hello there.")
+    again = v.synth("Hello there.")
+    assert first == again and len(calls) == 1 and v.billed == len("Hello there.")   # the second call is a cache hit
+    v.synth("Another sentence.")
+    assert len(calls) == 2 and v.billed == len("Hello there.") + len("Another sentence.")
+    req = calls[0]
+    assert req.full_url.split("?")[0].endswith("/text-to-speech/" + rf.DEFAULT_VOICE)
+    body = json.loads(req.data)
+    assert body["model_id"] == rf.DEFAULT_MODEL and body["text"] == "Hello there."
+    assert req.get_header("Xi-api-key") == "test-key-not-real"
+    # a different voice or model must not reuse the cache entry
+    assert len({rf.tts_key("x", "a", "m"), rf.tts_key("x", "b", "m"), rf.tts_key("x", "a", "n"), rf.tts_key("y", "a", "m")}) == 4
+
+
+def test_voice_and_model_are_parameters_with_the_agreed_defaults():
+    assert (rf.DEFAULT_VOICE, rf.DEFAULT_MODEL) == ("twERlagNVrN5sMmbNzFL", "eleven_multilingual_v2")
+    src = (TUT / "record_footage.py").read_text(encoding="utf-8")
+    assert '"--voice-id", default=DEFAULT_VOICE' in src and '"--model", default=DEFAULT_MODEL' in src
+
+
+# ------------------------------------------------------------------------- recording path
+
+def test_audio_is_mixed_in_at_the_moment_each_sentence_started(tmp_path):
+    voice = rf.Voice(cache=tmp_path)
+    timing = rf.Timing(sentences=[(100.0, "First.", 1.0), (102.5, "Second.", 1.0)])
+    cmd = rf.mux_command(tmp_path / "raw.mkv", timing, voice, 98.0, tmp_path / "out.mp4", 10.0)
+    graph = cmd[cmd.index("-filter_complex") + 1]
+    assert "adelay=2000:all=1[a1]" in graph and "adelay=4500:all=1[a2]" in graph   # (start - first frame) in ms
+    assert str(voice.path("First.")) in cmd and str(voice.path("Second.")) in cmd
+    assert "-t" in cmd and cmd[cmd.index("-t") + 1] == "10.000"
+    assert cmd.count("libx264") == 1 and "aac" in cmd and "+faststart" in cmd
+
+
+def test_capture_command_is_the_secondary_monitor_rectangle():
+    class G:
+        x = staticmethod(lambda: 3840)
+        y = staticmethod(lambda: 365)
+        width = staticmethod(lambda: 1920)
+        height = staticmethod(lambda: 1080)
+
+    cmd = rf.capture_command(G, Path("raw.mkv"))
+    assert cmd[cmd.index("-f") + 1] == "gdigrab" and cmd[cmd.index("-offset_x") + 1] == "3840"
+    assert cmd[cmd.index("-offset_y") + 1] == "365" and cmd[cmd.index("-video_size") + 1] == "1920x1080"
+    assert cmd[cmd.index("-draw_mouse") + 1] == "0" and cmd[cmd.index("-framerate") + 1] == "30"
+
+
+def test_recording_runs_the_same_scenario_function_as_the_dry_run(tmp_path, monkeypatch):
+    """``record`` calls ``run_scenario`` (the dry run's function) with fast=False and mixes what it returns."""
+    seen = {}
+    timing = rf.Timing(sentences=[(0.0, "One.", 1.0)], phases=list(rf.PHASES))
+    timing.end = 12.0
+
+    def runner(folder, fast, geometry, **kw):
+        seen.update(folder=folder, fast=fast, sink=kw["sink"], duration_of=kw["duration_of"])
+        return {}, timing
+
+    class Proc:
+        stdin = type("S", (), {"close": lambda s: None, "write": lambda s, b: None, "flush": lambda s: None})()
+
+        def wait(self, timeout=0):
+            return 0
+
+    muxed = []
+    voice = rf.Voice(cache=tmp_path)
+    folder = tmp_path / "99_fake"
+    folder.mkdir()
+    out = rf.record(folder, voice, object(), "grab", runner=runner, spawn=lambda cmd, **kw: Proc(),
+                    mux=lambda cmd, check: muxed.append(cmd))
+    assert out == folder / "footage.mp4" and seen["fast"] is False and seen["sink"] is not None
+    assert seen["duration_of"] == voice.duration and muxed and muxed[0][-1] == str(out)
+    src = (TUT / "record_footage.py").read_text(encoding="utf-8")
+    assert "runner = runner or run_scenario" in src
+    # one scenario function and one step list: neither build_steps nor run_steps is called from anywhere else
+    assert len(re.findall(r"\bbuild_steps\(run\)", src)) == 1 and len(re.findall(r"\brun_steps\(run, steps", src)) == 1
+
+
+def test_explained_video_is_explainer_then_app_then_card(tmp_path):
+    """``record_explained``: the narrated scenes before the app, the app via ``record`` (shorter hold), the card,
+    joined in that order into ``footage.mp4``."""
+    rendered, cmds, seen = [], [], {}
+    timing = rf.Timing(sentences=[(0.0, "One.", 1.0)], phases=list(rf.PHASES))
+    timing.end = 5.0
+
+    def runner(folder, fast, geometry, **kw):
+        seen.update(kw)
+        return {}, timing
+
+    class Proc:
+        stdin = type("S", (), {"close": lambda s: None, "write": lambda s, b: None, "flush": lambda s: None})()
+
+        def wait(self, timeout=0):
+            return 0
+
+    voice = rf.Voice(cache=tmp_path)
+    voice.duration = lambda text: 2.0
+    folder = tmp_path / "09_cake"
+    folder.mkdir()
+    out = rf.record_explained(folder, voice, object(), "grab", runner=runner, spawn=lambda cmd, **kw: Proc(),
+                              mux=lambda cmd, check: cmds.append(cmd),
+                              render=lambda scenes, path: rendered.append(([s.key for s in scenes], path)))
+    assert out == folder / "footage.mp4"
+    assert [keys for keys, _ in rendered] == [["hook", "ofat", "factors", "design", "model"], ["card"]]
+    assert seen["hold"] == rf.APP_HOLD and seen["sink"] is not None
+    explainer_mux, card_mux, app_mux, concat = cmds
+    # the explainer's narration: sentence i starts at LEAD + i * (2 s + GAP) within its scene
+    graph = explainer_mux[explainer_mux.index("-filter_complex") + 1]
+    assert f"adelay={round((rf.motion().LEAD + 2.0 + rf.GAP) * 1000)}:all=1[a2]" in graph
+    ins = [concat[i + 1] for i, a in enumerate(concat) if a == "-i"]
+    assert ins == [explainer_mux[-1], app_mux[-1], card_mux[-1]] and concat[-1] == str(out)
+    assert "concat=n=3:v=1:a=1[v][a]" in concat[concat.index("-filter_complex") + 1]
+
+
+def test_recorder_sends_no_os_input():
+    """The real mouse and keyboard stay free: no cursor moves, no synthetic OS input, no desktop automation."""
+    for p in SOURCES:
+        assert forbidden_input_calls(p.read_text(encoding="utf-8")) == [], p.name
+    assert forbidden_input_calls("QCursor.setPos(QPoint(1, 2))") and forbidden_input_calls("import pyautogui")
+    assert forbidden_input_calls("QTest.mouseMove(w)") and forbidden_input_calls("ctypes.windll.user32.SendInput(1)")
+
+
+def forbidden_input_calls(text: str) -> list[str]:
+    pattern = r"QCursor\s*\.\s*setPos|setPos\(|SetCursorPos|SendInput|mouse_event|keybd_event|pyautogui|pynput|mouseMove|keyboard\.send"
+    return re.findall(pattern, text)
+
+
+def test_generated_footage_is_git_ignored():
+    for path in ("tutorials/01_tablet/footage.mp4", "tutorials/.narration_cache/abc.mp3"):
+        r = subprocess.run(["git", "check-ignore", "-q", path], cwd=ROOT)
+        assert r.returncode == 0, path
+
+
+class FakeStage:
+    """A clock that only moves when the runner waits; records the pace each act ran at and what filled the time."""
+    fast = False
+
+    def __init__(self):
+        self.t, self.pace, self.paces, self.drifted = 0.0, 1.0, [], 0.0
+
+    def now(self):
+        return self.t
+
+    def drift(self, seconds):
+        self.drifted += seconds
+        self.t += seconds
+
+    wait = drift
+
+
+def pace_of(sentence_seconds: float, acts: int) -> list[float]:
+    st = FakeStage()
+    run = type("R", (), {"st": st})()
+    step = rf.Step("x", ["s"], [lambda _b: st.paces.append(st.pace)] * acts)
+    rf.run_steps(run, [step], lambda _s: sentence_seconds)
+    assert st.drifted == pytest.approx(sentence_seconds + rf.GAP)   # the phase lasts exactly as long as its speech
+    return st.paces
+
+
+def test_acts_move_at_the_pace_their_slot_allows():
+    assert set(pace_of(5.65, 2)) == {1.0}                        # slot 3.0 s >= 2.8 s: natural speed
+    assert pace_of(3.15, 2) == [pytest.approx(1.75 / rf.ACT_NATURAL)] * 2   # slot 1.75 s: slowed to fit
+    assert set(pace_of(0.65, 10)) == {0.3}                       # slot 0.1 s: never faster than the floor
+
+
+def test_idle_time_is_filled_with_cursor_movement_not_a_still_screen():
+    src = (TUT / "record_footage.py").read_text(encoding="utf-8")
+    assert src.count("st.drift(") == 2 and "st.wait(max(0.0, phase_start" not in src
+
+
+def test_temp_settings_pin_the_default_theme(tmp_path):
+    src = (TUT / "record_footage.py").read_text(encoding="utf-8")
+    assert 'settings.setValue("theme", "vivid")' in src

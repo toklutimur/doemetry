@@ -1,0 +1,12 @@
+run_order,std_order,run_type,WaterTemp,WaterVolume,Stirring
+1,9,centre,30.0,200.0,No
+2,5,factorial,10.0,100.0,Yes
+3,6,factorial,50.0,100.0,Yes
+4,1,factorial,10.0,100.0,No
+5,10,centre,30.0,200.0,Yes
+6,11,centre,30.0,200.0,No
+7,4,factorial,50.0,300.0,No
+8,2,factorial,50.0,100.0,No
+9,7,factorial,10.0,300.0,Yes
+10,3,factorial,10.0,300.0,No
+11,8,factorial,50.0,300.0,Yes

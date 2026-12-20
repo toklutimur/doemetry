@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "If you use this software in teaching or research, please cite it as below."
+title: "Doemetry: a Design-of-Experiments toolkit and desktop application"
+type: software
+authors:
+  - family-names: "Tekmanlı"
+    given-names: "Fırat"
+    email: "toklutimur@gmail.com"
+version: "2.2.0"
+date-released: "2026-12-20"
+license: MIT
+repository-code: "https://github.com/toklutimur/doemetry"
+url: "https://github.com/toklutimur/doemetry"
+keywords:
+  - design of experiments
+  - DoE
+  - response surface methodology
+  - desirability
+  - statistics
+  - education

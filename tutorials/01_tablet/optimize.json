@@ -1,0 +1,11 @@
+{
+ "goals": {
+  "DissolveTime": {
+   "goal": "minimize",
+   "target": 30,
+   "high": 120
+  }
+ },
+ "scheme": "distance",
+ "bounds": "clip"
+}

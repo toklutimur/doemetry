@@ -1,0 +1,22 @@
+{
+ "factors": [
+  {
+   "name": "WingLength",
+   "low": 8,
+   "high": 12
+  },
+  {
+   "name": "BodyLength",
+   "low": 4,
+   "high": 8
+  }
+ ],
+ "design": {
+  "type": "ccd",
+  "variant": "ccc",
+  "alpha": "rotatable",
+  "center_points": 4,
+  "model": "quadratic",
+  "seed": 3
+ }
+}

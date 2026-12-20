@@ -1,0 +1,17 @@
+run_order,std_order,run_type,WingLength,BodyLength,BodyWidth,Paper,Clip
+1,6,factorial,10.0,6.0,5.0,80g,Yes
+2,4,factorial,10.0,10.0,3.0,80g,Yes
+3,3,factorial,6.0,10.0,3.0,80g,No
+4,8,factorial,10.0,10.0,5.0,80g,No
+5,2,factorial,10.0,6.0,3.0,80g,No
+6,16,factorial,10.0,10.0,5.0,120g,Yes
+7,14,factorial,10.0,6.0,5.0,120g,No
+8,1,factorial,6.0,6.0,3.0,80g,Yes
+9,5,factorial,6.0,6.0,5.0,80g,No
+10,15,factorial,6.0,10.0,5.0,120g,No
+11,11,factorial,6.0,10.0,3.0,120g,Yes
+12,7,factorial,6.0,10.0,5.0,80g,Yes
+13,13,factorial,6.0,6.0,5.0,120g,Yes
+14,12,factorial,10.0,10.0,3.0,120g,No
+15,10,factorial,10.0,6.0,3.0,120g,Yes
+16,9,factorial,6.0,6.0,3.0,120g,No

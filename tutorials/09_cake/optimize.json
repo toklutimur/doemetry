@@ -1,0 +1,16 @@
+{
+ "goals": {
+  "Taste": {
+   "goal": "maximize",
+   "low": 5,
+   "target": 10
+  },
+  "Height": {
+   "goal": "maximize",
+   "low": 4,
+   "target": 8
+  }
+ },
+ "scheme": "distance",
+ "bounds": "clip"
+}

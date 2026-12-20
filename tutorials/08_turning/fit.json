@@ -1,0 +1,29 @@
+{
+ "factors": [
+  {
+   "name": "CuttingSpeed",
+   "low": 100,
+   "high": 300
+  },
+  {
+   "name": "Feed",
+   "low": 0.05,
+   "high": 0.25
+  },
+  {
+   "name": "DepthOfCut",
+   "low": 0.5,
+   "high": 1.5
+  }
+ ],
+ "responses": [
+  "Ra",
+  "RemovalRate"
+ ],
+ "model": "quadratic",
+ "method": "mlr",
+ "refine": true,
+ "derived": {
+  "RemovalRate": "[CuttingSpeed] * [Feed] * [DepthOfCut]"
+ }
+}

@@ -1,0 +1,45 @@
+{
+ "factors": [
+  {
+   "name": "Fat",
+   "kind": "categorical",
+   "levels": [
+    "Butter",
+    "Margarine",
+    "CoconutOil"
+   ]
+  },
+  {
+   "name": "Sugar",
+   "low": 80,
+   "high": 160
+  },
+  {
+   "name": "OvenTemp",
+   "low": 160,
+   "high": 200
+  },
+  {
+   "name": "BakeTime",
+   "low": 8,
+   "high": 14
+  }
+ ],
+ "design": {
+  "type": "d_optimal",
+  "runs": 26,
+  "center_points": 0,
+  "model": "quadratic",
+  "seed": 4,
+  "constraints": [
+   {
+    "coefficients": {
+     "OvenTemp": 0.1,
+     "BakeTime": 1
+    },
+    "type": "<=",
+    "rhs": 32
+   }
+  ]
+ }
+}

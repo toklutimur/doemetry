@@ -1,0 +1,13 @@
+run_order,std_order,run_type,WingLength,BodyLength
+1,2,factorial,12.0,4.0
+2,6,axial,12.828427124746,6.0
+3,9,centre,10.0,6.0
+4,1,factorial,8.0,4.0
+5,5,axial,7.171572875254,6.0
+6,10,centre,10.0,6.0
+7,12,centre,10.0,6.0
+8,3,factorial,8.0,8.0
+9,8,axial,10.0,8.828427124746
+10,11,centre,10.0,6.0
+11,4,factorial,12.0,8.0
+12,7,axial,10.0,3.171572875254

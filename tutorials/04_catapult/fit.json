@@ -1,0 +1,25 @@
+{
+ "factors": [
+  {
+   "name": "PullAngle",
+   "low": 100,
+   "high": 160
+  },
+  {
+   "name": "BandHole",
+   "low": 1,
+   "high": 4
+  },
+  {
+   "name": "PinPosition",
+   "low": 1,
+   "high": 4
+  }
+ ],
+ "responses": [
+  "Distance"
+ ],
+ "model": "quadratic",
+ "method": "mlr",
+ "refine": true
+}

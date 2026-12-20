@@ -1,0 +1,13 @@
+run_order,std_order,run_type,Water,Light,Temperature,Surface,Soak,SeedCount,Cover,Germination
+1,1,factorial,15.0,Bright,Warm,Napkin,12.0,60.0,Closed,95
+2,3,factorial,15.0,Dark,Room,Napkin,0.0,20.0,Open,67.7
+3,9,factorial,5.0,Dark,Warm,Napkin,12.0,20.0,Closed,76.3
+4,6,factorial,15.0,Bright,Room,Napkin,0.0,20.0,Closed,70.8
+5,11,factorial,15.0,Dark,Room,Cotton,12.0,60.0,Closed,79.9
+6,10,factorial,5.0,Dark,Room,Napkin,12.0,60.0,Open,54.5
+7,7,factorial,15.0,Bright,Warm,Cotton,12.0,20.0,Open,89.2
+8,4,factorial,5.0,Bright,Room,Cotton,12.0,20.0,Open,60.4
+9,2,factorial,5.0,Dark,Warm,Cotton,0.0,20.0,Closed,67.8
+10,12,factorial,5.0,Bright,Room,Cotton,0.0,60.0,Closed,53.4
+11,8,factorial,5.0,Bright,Warm,Napkin,0.0,60.0,Open,64.2
+12,5,factorial,15.0,Dark,Warm,Cotton,0.0,60.0,Open,81.9

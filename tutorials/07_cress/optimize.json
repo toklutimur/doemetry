@@ -1,0 +1,11 @@
+{
+ "goals": {
+  "Germination": {
+   "goal": "maximize",
+   "low": 60,
+   "target": 95
+  }
+ },
+ "scheme": "distance",
+ "bounds": "clip"
+}

@@ -1,0 +1,27 @@
+{
+ "goals": {
+  "Diameter": {
+   "goal": "target",
+   "low": 7,
+   "target": 8,
+   "high": 9
+  },
+  "Taste": {
+   "goal": "maximize",
+   "low": 6,
+   "target": 9
+  }
+ },
+ "scheme": "distance",
+ "bounds": "clip",
+ "constraints": [
+  {
+   "coefficients": {
+    "OvenTemp": 0.1,
+    "BakeTime": 1
+   },
+   "type": "<=",
+   "rhs": 32
+  }
+ ]
+}

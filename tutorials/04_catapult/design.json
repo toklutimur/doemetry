@@ -1,0 +1,26 @@
+{
+ "factors": [
+  {
+   "name": "PullAngle",
+   "low": 100,
+   "high": 160
+  },
+  {
+   "name": "BandHole",
+   "low": 1,
+   "high": 4
+  },
+  {
+   "name": "PinPosition",
+   "low": 1,
+   "high": 4
+  }
+ ],
+ "design": {
+  "type": "ccd",
+  "variant": "ccf",
+  "center_points": 3,
+  "model": "quadratic",
+  "seed": 21
+ }
+}

@@ -1,0 +1,25 @@
+{
+ "factors": [
+  {
+   "name": "Time",
+   "low": 120,
+   "high": 240
+  },
+  {
+   "name": "Power",
+   "low": 60,
+   "high": 100
+  },
+  {
+   "name": "Oil",
+   "low": 0,
+   "high": 15
+  }
+ ],
+ "design": {
+  "type": "box_behnken",
+  "center_points": 3,
+  "model": "quadratic",
+  "seed": 8
+ }
+}

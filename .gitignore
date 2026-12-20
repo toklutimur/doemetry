@@ -1,0 +1,27 @@
+# Python bytecode.
+__pycache__/
+*.py[cod]
+
+# Build output (packaging/build.ps1, packaging/test_installer.ps1): PyInstaller tree, self-test reports and
+# the installer dist/Doemetry-Setup-<version>.exe. Built locally, shipped as a GitHub Release asset, never committed.
+build/
+dist/
+
+# Self-test outputs of `python -m doe_gui --selftest` run from the repo root.
+/doemetry_selftest.json
+/doemetry_selftest.png
+/doemetry_selftest_rapor.html
+/doemetry_selftest_rapor.pdf
+
+# Local working notes and Codex relay prompts/ledger; kept on disk, not published.
+.codex-relay/
+ui-revisions/
+ui-themes-vicual-style-ref/
+
+# Local agent session state (Claude Code); never published.
+.claude/
+
+# Tutorial videos and the text-to-speech cache (tutorials/record_footage.py); generated, never committed.
+# The narrated videos ship as GitHub Release assets.
+tutorials/*/footage.mp4
+tutorials/.narration_cache/

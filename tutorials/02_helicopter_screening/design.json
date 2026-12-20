@@ -1,0 +1,42 @@
+{
+ "factors": [
+  {
+   "name": "WingLength",
+   "low": 6,
+   "high": 10
+  },
+  {
+   "name": "BodyLength",
+   "low": 6,
+   "high": 10
+  },
+  {
+   "name": "BodyWidth",
+   "low": 3,
+   "high": 5
+  },
+  {
+   "name": "Paper",
+   "kind": "categorical",
+   "levels": [
+    "80g",
+    "120g"
+   ]
+  },
+  {
+   "name": "Clip",
+   "kind": "categorical",
+   "levels": [
+    "No",
+    "Yes"
+   ]
+  }
+ ],
+ "design": {
+  "type": "fractional_factorial",
+  "p": 1,
+  "center_points": 0,
+  "model": "linear",
+  "seed": 5
+ }
+}

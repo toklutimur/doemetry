@@ -1,0 +1,16 @@
+{
+ "goals": {
+  "Ra": {
+   "goal": "minimize",
+   "target": 0.4,
+   "high": 1.6
+  },
+  "RemovalRate": {
+   "goal": "maximize",
+   "low": 10,
+   "target": 50
+  }
+ },
+ "scheme": "distance",
+ "bounds": "clip"
+}

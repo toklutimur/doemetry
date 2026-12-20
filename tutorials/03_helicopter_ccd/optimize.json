@@ -1,0 +1,11 @@
+{
+ "goals": {
+  "FlightTime": {
+   "goal": "maximize",
+   "low": 2.5,
+   "target": 3.2
+  }
+ },
+ "scheme": "distance",
+ "bounds": "clip"
+}

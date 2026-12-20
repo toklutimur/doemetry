@@ -1,0 +1,25 @@
+{
+ "factors": [
+  {
+   "name": "CuttingSpeed",
+   "low": 100,
+   "high": 300
+  },
+  {
+   "name": "Feed",
+   "low": 0.05,
+   "high": 0.25
+  },
+  {
+   "name": "DepthOfCut",
+   "low": 0.5,
+   "high": 1.5
+  }
+ ],
+ "design": {
+  "type": "box_behnken",
+  "center_points": 3,
+  "model": "quadratic",
+  "seed": 12
+ }
+}

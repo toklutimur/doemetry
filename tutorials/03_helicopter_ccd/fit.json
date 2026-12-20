@@ -1,0 +1,20 @@
+{
+ "factors": [
+  {
+   "name": "WingLength",
+   "low": 8,
+   "high": 12
+  },
+  {
+   "name": "BodyLength",
+   "low": 4,
+   "high": 8
+  }
+ ],
+ "responses": [
+  "FlightTime"
+ ],
+ "model": "quadratic",
+ "method": "mlr",
+ "refine": true
+}

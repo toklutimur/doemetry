@@ -1,0 +1,376 @@
+{
+  "format": "doeproj",
+  "format_version": 6,
+  "name": "Demo: Kuchenrezept (zentral zusammengesetzt, 3 Faktoren)",
+  "notes": "Einfluss der Zuckermenge, der Ofentemperatur und der Backzeit auf Triebhöhe, Feuchtigkeit und Geschmack eines Kuchens. Diese Daten sind künstlich und dienen nur der Veranschaulichung; sie stammen nicht aus einem echten Versuch.",
+  "example": false,
+  "factors": [
+    {
+      "name": "Zucker",
+      "abbr": "Zuc",
+      "unit": "g",
+      "kind": "continuous",
+      "low": 110,
+      "high": 150
+    },
+    {
+      "name": "Ofentemperatur",
+      "abbr": "Ofn",
+      "unit": "°C",
+      "kind": "continuous",
+      "low": 165,
+      "high": 195
+    },
+    {
+      "name": "Backzeit",
+      "abbr": "Zeit",
+      "unit": "min",
+      "kind": "continuous",
+      "low": 28,
+      "high": 42
+    }
+  ],
+  "responses": [
+    {
+      "name": "Triebhöhe",
+      "abbr": "Höh",
+      "unit": "mm"
+    },
+    {
+      "name": "Feuchtigkeit",
+      "abbr": "Feu",
+      "unit": "%"
+    },
+    {
+      "name": "Geschmackswert",
+      "abbr": "Gsm",
+      "unit": "Punkte"
+    }
+  ],
+  "design": {
+    "type": "ccd",
+    "variant": "ccc",
+    "model": "quadratic",
+    "center_points": 3,
+    "replicates": 1,
+    "randomize": true,
+    "seed": 101,
+    "runs": 12,
+    "p": 1,
+    "pb_runs": 0,
+    "starts": 10,
+    "objective": "",
+    "fraction_p": 0,
+    "levels": 0
+  },
+  "design_result": {
+    "diagnostics": {
+      "n_runs": 17,
+      "n_terms": 10,
+      "log_det": 24.4176357,
+      "d_efficiency": 67.6076007,
+      "g_efficiency": 87.8139546,
+      "condition_number": 4.99289827,
+      "avg_pred_variance": 0.290887818,
+      "singular": false
+    },
+    "info": {
+      "design": "central_composite",
+      "variant": "ccc",
+      "alpha": 1.68179283,
+      "centre_points": 3,
+      "replicates": 1,
+      "randomized": true,
+      "seed": 101
+    },
+    "request": {
+      "type": "ccd",
+      "model": "quadratic",
+      "center_points": 3,
+      "replicates": 1,
+      "randomize": true,
+      "seed": 101,
+      "variant": "ccc"
+    }
+  },
+  "worksheet": [
+    {
+      "run_order": 1,
+      "std_order": 8,
+      "run_type": "factorial",
+      "exp_name": "N8",
+      "include": true,
+      "Zucker": 150.0,
+      "Ofentemperatur": 195.0,
+      "Backzeit": 42.0,
+      "Triebhöhe": 54.9,
+      "Feuchtigkeit": 24.2,
+      "Geschmackswert": 6.3
+    },
+    {
+      "run_order": 2,
+      "std_order": 7,
+      "run_type": "factorial",
+      "exp_name": "N7",
+      "include": true,
+      "Zucker": 110.0,
+      "Ofentemperatur": 195.0,
+      "Backzeit": 42.0,
+      "Triebhöhe": 45.3,
+      "Feuchtigkeit": 26.9,
+      "Geschmackswert": 4.8
+    },
+    {
+      "run_order": 3,
+      "std_order": 5,
+      "run_type": "factorial",
+      "exp_name": "N5",
+      "include": true,
+      "Zucker": 110.0,
+      "Ofentemperatur": 165.0,
+      "Backzeit": 42.0,
+      "Triebhöhe": 44.9,
+      "Feuchtigkeit": 30.0,
+      "Geschmackswert": 3.7
+    },
+    {
+      "run_order": 4,
+      "std_order": 9,
+      "run_type": "axial",
+      "exp_name": "N9",
+      "include": true,
+      "Zucker": 96.3641,
+      "Ofentemperatur": 180.0,
+      "Backzeit": 35.0,
+      "Triebhöhe": 42.6,
+      "Feuchtigkeit": 29.7,
+      "Geschmackswert": 3.9
+    },
+    {
+      "run_order": 5,
+      "std_order": 4,
+      "run_type": "factorial",
+      "exp_name": "N4",
+      "include": true,
+      "Zucker": 150.0,
+      "Ofentemperatur": 195.0,
+      "Backzeit": 28.0,
+      "Triebhöhe": 54.9,
+      "Feuchtigkeit": 26.6,
+      "Geschmackswert": 5.6
+    },
+    {
+      "run_order": 6,
+      "std_order": 17,
+      "run_type": "centre",
+      "exp_name": "N17",
+      "include": true,
+      "Zucker": 130.0,
+      "Ofentemperatur": 180.0,
+      "Backzeit": 35.0,
+      "Triebhöhe": 62.8,
+      "Feuchtigkeit": 28.0,
+      "Geschmackswert": 7.5
+    },
+    {
+      "run_order": 7,
+      "std_order": 6,
+      "run_type": "factorial",
+      "exp_name": "N6",
+      "include": true,
+      "Zucker": 150.0,
+      "Ofentemperatur": 165.0,
+      "Backzeit": 42.0,
+      "Triebhöhe": 48.6,
+      "Feuchtigkeit": 28.5,
+      "Geschmackswert": 6.2
+    },
+    {
+      "run_order": 8,
+      "std_order": 13,
+      "run_type": "axial",
+      "exp_name": "N13",
+      "include": true,
+      "Zucker": 130.0,
+      "Ofentemperatur": 180.0,
+      "Backzeit": 23.2275,
+      "Triebhöhe": 48.8,
+      "Feuchtigkeit": 34.3,
+      "Geschmackswert": 5.6
+    },
+    {
+      "run_order": 9,
+      "std_order": 2,
+      "run_type": "factorial",
+      "exp_name": "N2",
+      "include": true,
+      "Zucker": 150.0,
+      "Ofentemperatur": 165.0,
+      "Backzeit": 28.0,
+      "Triebhöhe": 44.5,
+      "Feuchtigkeit": 34.4,
+      "Geschmackswert": 5.1
+    },
+    {
+      "run_order": 10,
+      "std_order": 11,
+      "run_type": "axial",
+      "exp_name": "N11",
+      "include": true,
+      "Zucker": 130.0,
+      "Ofentemperatur": 154.7731,
+      "Backzeit": 35.0,
+      "Triebhöhe": 40.9,
+      "Feuchtigkeit": 35.1,
+      "Geschmackswert": 4.7
+    },
+    {
+      "run_order": 11,
+      "std_order": 12,
+      "run_type": "axial",
+      "exp_name": "N12",
+      "include": true,
+      "Zucker": 130.0,
+      "Ofentemperatur": 205.2269,
+      "Backzeit": 35.0,
+      "Triebhöhe": 49.8,
+      "Feuchtigkeit": 25.5,
+      "Geschmackswert": 5.2
+    },
+    {
+      "run_order": 12,
+      "std_order": 16,
+      "run_type": "centre",
+      "exp_name": "N16",
+      "include": true,
+      "Zucker": 130.0,
+      "Ofentemperatur": 180.0,
+      "Backzeit": 35.0,
+      "Triebhöhe": 62.5,
+      "Feuchtigkeit": 28.0,
+      "Geschmackswert": 7.4
+    },
+    {
+      "run_order": 13,
+      "std_order": 14,
+      "run_type": "axial",
+      "exp_name": "N14",
+      "include": true,
+      "Zucker": 130.0,
+      "Ofentemperatur": 180.0,
+      "Backzeit": 46.7725,
+      "Triebhöhe": 54.0,
+      "Feuchtigkeit": 26.0,
+      "Geschmackswert": 5.8
+    },
+    {
+      "run_order": 14,
+      "std_order": 15,
+      "run_type": "centre",
+      "exp_name": "N15",
+      "include": true,
+      "Zucker": 130.0,
+      "Ofentemperatur": 180.0,
+      "Backzeit": 35.0,
+      "Triebhöhe": 61.8,
+      "Feuchtigkeit": 28.1,
+      "Geschmackswert": 7.4
+    },
+    {
+      "run_order": 15,
+      "std_order": 3,
+      "run_type": "factorial",
+      "exp_name": "N3",
+      "include": true,
+      "Zucker": 110.0,
+      "Ofentemperatur": 195.0,
+      "Backzeit": 28.0,
+      "Triebhöhe": 45.7,
+      "Feuchtigkeit": 29.4,
+      "Geschmackswert": 5.3
+    },
+    {
+      "run_order": 16,
+      "std_order": 1,
+      "run_type": "factorial",
+      "exp_name": "N1",
+      "include": true,
+      "Zucker": 110.0,
+      "Ofentemperatur": 165.0,
+      "Backzeit": 28.0,
+      "Triebhöhe": 39.8,
+      "Feuchtigkeit": 36.8,
+      "Geschmackswert": 4.3
+    },
+    {
+      "run_order": 17,
+      "std_order": 10,
+      "run_type": "axial",
+      "exp_name": "N10",
+      "include": true,
+      "Zucker": 163.6359,
+      "Ofentemperatur": 180.0,
+      "Backzeit": 35.0,
+      "Triebhöhe": 52.9,
+      "Feuchtigkeit": 26.4,
+      "Geschmackswert": 5.7
+    }
+  ],
+  "fit": {
+    "model": "quadratic",
+    "method": "mlr",
+    "refine": false,
+    "cv": "loo",
+    "cv_groups": 7,
+    "models": {}
+  },
+  "goals": {
+    "Triebhöhe": {
+      "goal": "maximize",
+      "low": 55,
+      "target": 68,
+      "high": null,
+      "weight": 1,
+      "critical": false
+    },
+    "Feuchtigkeit": {
+      "goal": "target",
+      "low": 22,
+      "target": 27,
+      "high": 32,
+      "weight": 1,
+      "critical": false
+    },
+    "Geschmackswert": {
+      "goal": "maximize",
+      "low": 6.5,
+      "target": 8.5,
+      "high": null,
+      "weight": 1,
+      "critical": false
+    }
+  },
+  "optimizer": {
+    "scheme": "distance",
+    "bounds": "clip",
+    "limits": {},
+    "held": {},
+    "monte_carlo": {
+      "enabled": true,
+      "n": 5000,
+      "seed": 1,
+      "residual_noise": true,
+      "distributions": {
+        "Ofentemperatur": {
+          "type": "normal",
+          "sd": 3.0
+        },
+        "Backzeit": {
+          "type": "triangular",
+          "half_width": 1.5
+        }
+      }
+    }
+  },
+  "constraints": []
+}

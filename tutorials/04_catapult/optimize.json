@@ -1,0 +1,23 @@
+{
+ "goals": {
+  "Distance": {
+   "goal": "target",
+   "low": 235,
+   "target": 250,
+   "high": 265
+  }
+ },
+ "scheme": "distance",
+ "bounds": "clip",
+ "monte_carlo": {
+  "n": 5000,
+  "seed": 1,
+  "residual_noise": true,
+  "distributions": {
+   "PullAngle": {
+    "type": "normal",
+    "sd": 3
+   }
+  }
+ }
+}

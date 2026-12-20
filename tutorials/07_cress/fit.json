@@ -1,0 +1,57 @@
+{
+ "factors": [
+  {
+   "name": "Water",
+   "low": 5,
+   "high": 15
+  },
+  {
+   "name": "Light",
+   "kind": "categorical",
+   "levels": [
+    "Dark",
+    "Bright"
+   ]
+  },
+  {
+   "name": "Temperature",
+   "kind": "categorical",
+   "levels": [
+    "Room",
+    "Warm"
+   ]
+  },
+  {
+   "name": "Surface",
+   "kind": "categorical",
+   "levels": [
+    "Cotton",
+    "Napkin"
+   ]
+  },
+  {
+   "name": "Soak",
+   "low": 0,
+   "high": 12
+  },
+  {
+   "name": "SeedCount",
+   "low": 20,
+   "high": 60
+  },
+  {
+   "name": "Cover",
+   "kind": "categorical",
+   "levels": [
+    "Open",
+    "Closed"
+   ]
+  }
+ ],
+ "responses": [
+  "Germination"
+ ],
+ "model": "linear",
+ "method": "mlr",
+ "refine": true
+}

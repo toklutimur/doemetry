@@ -1,0 +1,35 @@
+{
+ "factors": [
+  {
+   "name": "Fat",
+   "kind": "categorical",
+   "levels": [
+    "Butter",
+    "Margarine",
+    "CoconutOil"
+   ]
+  },
+  {
+   "name": "Sugar",
+   "low": 80,
+   "high": 160
+  },
+  {
+   "name": "OvenTemp",
+   "low": 160,
+   "high": 200
+  },
+  {
+   "name": "BakeTime",
+   "low": 8,
+   "high": 14
+  }
+ ],
+ "responses": [
+  "Diameter",
+  "Taste"
+ ],
+ "model": "quadratic",
+ "method": "mlr",
+ "refine": true
+}

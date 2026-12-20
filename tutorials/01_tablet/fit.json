@@ -1,0 +1,28 @@
+{
+ "factors": [
+  {
+   "name": "WaterTemp",
+   "low": 10,
+   "high": 50
+  },
+  {
+   "name": "WaterVolume",
+   "low": 100,
+   "high": 300
+  },
+  {
+   "name": "Stirring",
+   "kind": "categorical",
+   "levels": [
+    "No",
+    "Yes"
+   ]
+  }
+ ],
+ "responses": [
+  "DissolveTime"
+ ],
+ "model": "interaction",
+ "method": "mlr",
+ "refine": true
+}
