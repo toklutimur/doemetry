@@ -215,25 +215,125 @@ def test_tts_cache_is_per_sentence_and_free_on_a_hit(tmp_path, monkeypatch):
 
     monkeypatch.setenv("ELEVENLABS_API_KEY", "test-key-not-real")
     monkeypatch.setattr(rf.urllib.request, "urlopen", lambda req, timeout=0: (calls.append(req), Resp())[1])
-    v = rf.Voice(cache=tmp_path)
+    ffmpeg = []
+
+    def fake_ffmpeg(cmd, **kw):
+        ffmpeg.append(cmd)
+        Path(cmd[-1]).write_bytes(b"ID3fast")
+
+    v = rf.Voice("voice-under-test", cache=tmp_path, run=fake_ffmpeg)
     first = v.synth("Hello there.")
     again = v.synth("Hello there.")
-    assert first == again and len(calls) == 1 and v.billed == len("Hello there.")   # the second call is a cache hit
+    assert first == again == v.path("Hello there.") and len(calls) == 1 and len(ffmpeg) == 1
+    assert v.billed == len("Hello there.")   # the second call is a cache hit
+    assert first.read_bytes() == b"ID3fast" and "atempo=1.12" in ffmpeg[0]   # the cached file is the faster one
     v.synth("Another sentence.")
     assert len(calls) == 2 and v.billed == len("Hello there.") + len("Another sentence.")
     req = calls[0]
-    assert req.full_url.split("?")[0].endswith("/text-to-speech/" + rf.DEFAULT_VOICE)
-    body = json.loads(req.data)
-    assert body["model_id"] == rf.DEFAULT_MODEL and body["text"] == "Hello there."
+    assert req.full_url.startswith("https://api.elevenlabs.io/v1/text-to-dialogue?")   # eleven_v4 default
     assert req.get_header("Xi-api-key") == "test-key-not-real"
-    # a different voice or model must not reuse the cache entry
-    assert len({rf.tts_key("x", "a", "m"), rf.tts_key("x", "b", "m"), rf.tts_key("x", "a", "n"), rf.tts_key("y", "a", "m")}) == 4
+    # a new tempo reuses the raw synthesis (no characters billed) but writes a new faster file
+    v2 = rf.Voice("voice-under-test", cache=tmp_path, tempo=1.2, run=fake_ffmpeg)
+    v2.synth("Hello there.")
+    assert len(calls) == 2 and v2.billed == 0 and v2.path("Hello there.") != v.path("Hello there.") and "atempo=1.2" in ffmpeg[-1]
 
 
-def test_voice_and_model_are_parameters_with_the_agreed_defaults():
-    assert (rf.DEFAULT_VOICE, rf.DEFAULT_MODEL) == ("twERlagNVrN5sMmbNzFL", "eleven_multilingual_v2")
+def test_tts_cache_key_changes_with_tempo_voice_model_text_and_not_with_the_old_cache():
+    base = rf.tts_key("x", "a", "m", 1.12)
+    others = {rf.tts_key("x", "a", "m", 1.2), rf.tts_key("x", "b", "m", 1.12), rf.tts_key("x", "a", "n", 1.12),
+              rf.tts_key("y", "a", "m", 1.12), rf.tts_key("x", "a", "m")}   # last: the raw synthesis
+    assert base not in others and len(others) == 5
+    old = __import__("hashlib").sha256(b"a|m|x").hexdigest()[:32]   # the pre-tempo key scheme
+    assert old not in others | {base}
+    v = rf.Voice("a", "m", cache=Path("c"))
+    assert v.raw_path("x") != v.path("x") and v.path("x").name == base + ".mp3"
+
+
+def test_eleven_v4_request_is_a_one_input_text_to_dialogue_call():
+    req = rf.request_for("eleven_v4", "voice-under-test", "Plain text.", "k")
+    assert req.full_url == "https://api.elevenlabs.io/v1/text-to-dialogue?output_format=mp3_44100_128"
+    assert json.loads(req.data) == {"inputs": [{"text": "Plain text.", "voice_id": "voice-under-test"}],
+                                    "model_id": "eleven_v4", "settings": {"stability": 0.5, "similarity": 0.75}}
+    old = rf.request_for(rf.LEGACY_MODEL, "voice-under-test", "Plain text.", "k")
+    assert "/v1/text-to-speech/voice-under-test?" in old.full_url
+    assert json.loads(old.data)["model_id"] == rf.LEGACY_MODEL and "voice_settings" in json.loads(old.data)
+
+
+def test_voice_defaults_and_no_voice_id_in_the_repo():
+    assert rf.DEFAULT_MODEL == "eleven_v4" and rf.DEFAULT_TEMPO == 1.12 and not hasattr(rf, "DEFAULT_VOICE")
     src = (TUT / "record_footage.py").read_text(encoding="utf-8")
-    assert '"--voice-id", default=DEFAULT_VOICE' in src and '"--model", default=DEFAULT_MODEL' in src
+    assert '"--voice-id", default=None' in src and '"--model", default=DEFAULT_MODEL' in src
+    assert '"--tempo", type=float, default=DEFAULT_TEMPO' in src
+    # no 20-character token assigned to a voice id in any tracked text file (the id comes from the environment)
+    files = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
+    leaked = []
+    for f in files:
+        p = ROOT / f
+        if p.suffix in {".py", ".md", ".json", ".txt", ".toml", ".yml", ".yaml", ".cff", ".spec", ".ps1", ".iss"} and p.is_file():
+            t = p.read_text(encoding="utf-8", errors="ignore")
+            if re.search(r"voice[_-]?id\W{0,4}[\"'][A-Za-z0-9]{20}[\"']", t, re.I):
+                leaked.append(f)
+    assert leaked == []
+    assert re.search(r"voice[_-]?id\W{0,4}[\"'][A-Za-z0-9]{20}[\"']", 'voice_id = "' + "a1B2c3D4e5F6g7H8i9J0" + '"', re.I)
+
+
+def test_missing_voice_id_and_key_fail_clearly_without_printing_them(tmp_path, monkeypatch):
+    monkeypatch.setenv("ELEVENLABS_API_KEY", "secret-key-value")
+    with pytest.raises(RuntimeError, match="no voice id") as e:
+        rf.Voice("", cache=tmp_path).synth("Hi.")
+    assert "secret-key-value" not in str(e.value)
+    monkeypatch.delenv("ELEVENLABS_API_KEY")
+    with pytest.raises(RuntimeError, match="ELEVENLABS_API_KEY is not set"):
+        rf.Voice("some-voice", cache=tmp_path).synth("Hi.")
+    env = {k: v for k, v in os.environ.items() if k not in ("ELEVENLABS_VOICE_ID", "ELEVENLABS_API_KEY")}
+    r = subprocess.run([sys.executable, str(TUT / "record_footage.py"), "--scenario", "01_tablet"], capture_output=True,
+                       text=True, env=env, cwd=ROOT, timeout=300)
+    assert r.returncode != 0 and "ELEVENLABS_VOICE_ID" in r.stderr and "Traceback" not in r.stderr
+
+
+# ------------------------------------------------------------------------- language and join
+
+def test_lang_tr_names_and_fails_cleanly_while_the_turkish_text_is_missing():
+    assert rf.footage_name("en") == "footage.mp4" and rf.footage_name("tr") == "footage_tr.mp4"
+    assert rf.joined_path("tr") == TUT / "tr_all.mp4" and rf.joined_path("en") == TUT / "en_all.mp4"
+    if getattr(rf.script, "NARRATION_TR", None):
+        pytest.skip("the Turkish narration exists: the missing-text path is not reachable")
+    env = dict(os.environ, QT_QPA_PLATFORM="offscreen")
+    r = subprocess.run([sys.executable, str(TUT / "record_footage.py"), "--scenario", "01_tablet", "--dry-run", "--lang", "tr"],
+                       capture_output=True, text=True, env=env, cwd=ROOT, timeout=300)
+    assert r.returncode != 0 and "Turkish narration missing for tablet" in r.stderr and "Traceback" not in r.stderr
+
+
+def test_lang_picks_the_ui_and_the_narration_table(monkeypatch):
+    monkeypatch.setattr(rf.script, "NARRATION_TR", {"tablet": {"intro": ["Merhaba."]}}, raising=False)
+    monkeypatch.setattr(rf, "LANG", "tr")
+    assert rf.narration_for("tablet") == {"intro": ["Merhaba."]}
+    with pytest.raises(RuntimeError, match="Turkish narration missing for cake"):
+        rf.narration_for("cake")
+    assert rf.narration_for("tablet", "en") is rf.NARRATION["tablet"]
+    with pytest.raises(ValueError):
+        rf.set_lang("de")
+
+
+def test_join_builds_one_ffmpeg_call_over_nine_segments_in_order(tmp_path, monkeypatch):
+    folders = {f"{i:02d}_k{i}": tmp_path / f"{i:02d}_k{i}" for i in range(1, 10)}
+    for f in folders.values():
+        f.mkdir()
+        (f / "footage_tr.mp4").write_bytes(b"x")
+    monkeypatch.setattr(rf, "scenarios", lambda: folders)
+    monkeypatch.setattr(rf, "TUT", tmp_path)
+    ran = []
+    out = rf.join("tr", run=lambda cmd, check: ran.append(cmd))
+    cmd = ran[0]
+    assert out == tmp_path / "tr_all.mp4" and cmd[-1] == str(out)
+    ins = [cmd[i + 1] for i, a in enumerate(cmd) if a == "-i"]
+    assert ins == [str(f / "footage_tr.mp4") for f in folders.values()]
+    graph = cmd[cmd.index("-filter_complex") + 1]
+    assert "concat=n=9:v=1:a=1[v][a]" in graph and graph.count("aresample=48000") == 9
+    (folders["05_k5"] / "footage_tr.mp4").unlink()
+    with pytest.raises(FileNotFoundError, match="05_k5"):
+        rf.join("tr", run=lambda cmd, check: ran.append(cmd))
+    assert len(ran) == 1   # nothing was run with a segment missing
 
 
 # ------------------------------------------------------------------------- recording path

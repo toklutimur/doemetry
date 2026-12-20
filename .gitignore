@@ -24,4 +24,7 @@ ui-themes-vicual-style-ref/
 # Tutorial videos and the text-to-speech cache (tutorials/record_footage.py); generated, never committed.
 # The narrated videos ship as GitHub Release assets.
 tutorials/*/footage.mp4
+tutorials/*/footage_tr.mp4
+tutorials/en_all.mp4
+tutorials/tr_all.mp4
 tutorials/.narration_cache/
