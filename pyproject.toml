@@ -16,6 +16,7 @@ dependencies = ["numpy>=2.0", "scipy>=1.11"]
 [project.urls]
 Homepage = "https://github.com/toklutimur/doemetry"
 Author = "https://github.com/toklutimur"
+Funding = "https://buymeacoffee.com/toklutimur"
 
 [project.optional-dependencies]
 test = ["pytest>=8"]

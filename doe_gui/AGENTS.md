@@ -341,7 +341,8 @@
   (`about.citation()`: one language-independent reference built from the `CITATION.cff` facts) and the runtime
   versions (`about.components()`, read from package metadata, nothing heavy imported). `about.py` stays Qt only.
   `tests/test_gui_about.py` checks every link. `LICENSE`, `CITATION.cff` and `pyproject.toml` repeat
-  the same facts (the test compares them).
+  the same facts (the test compares them). The Buy Me a Coffee support link (`ABOUT["support"]`) is a contact row
+  (own icon, label per UI language) and is repeated in `.github/FUNDING.yml` and `[project.urls] Funding`.
 - Tooltips and page help are static texts in `texts.TIPS` / `texts.PAGE_HELP` (rich text, never
   project data). The page help opens from the band's "?" / F1 (`MainWindow.toggle_page_help` ->
   `BasePage.show_help`); a page never shows a help button of its own. A disabled button's reason goes through

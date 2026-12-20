@@ -3,6 +3,8 @@
 """English catalogue: Turkish source text -> English."""
 
 STRINGS = {
+    'Bana bir kahve ısmarla':
+        'Buy me a coffee',
     'Kapat':
         'Close',
     '{0} hakkında':
