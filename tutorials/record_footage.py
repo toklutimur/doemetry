@@ -880,6 +880,8 @@ def run_scenario(folder: Path, fast: bool, geometry=None, duration_of=None, tmp:
         facts = dict(st.facts)
         facts["messages"] = list(getattr(win, "messages", []))
         facts["project_name"] = win.project.name if hasattr(win.project, "name") else ""
+        from doe_gui import i18n
+        facts["ui_lang"] = i18n.language()   # the dry run proves the UI really followed --lang
         return facts, timing
     finally:
         try:
@@ -1018,8 +1020,7 @@ APP_HOLD = 1.5   # the app part of an explained video ends shorter: the recipe c
 
 def motion():
     mg = _load("motion_graphics", TUT / "motion_graphics.py")
-    if LANG != "en":   # motion_graphics reads its own copy of the script module: hand it the language's scene texts
-        mg.script.EXPLAINER = explainer_table(LANG)
+    mg.set_lang(LANG)   # drawn texts and scene sentences follow --lang
     return mg
 
 

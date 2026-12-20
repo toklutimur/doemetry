@@ -3,11 +3,12 @@
 """2D motion graphics for the cake explainer video (scenario ``09_cake``), rendered offscreen with QPainter.
 
     python tutorials/motion_graphics.py --dry-run                 # every scene, every 10th frame, no ffmpeg
+    python tutorials/motion_graphics.py --dry-run --lang tr       # the same in Turkish
     python tutorials/motion_graphics.py --still card 9 --out x.png  # one frame of one scene (visual checks)
     python tutorials/motion_graphics.py --render preview.mkv      # silent preview of all scenes (needs ffmpeg)
 
 The narrated video is assembled by ``tutorials/record_footage.py --scenario 09_cake``: the scenes before the
-app part, the recorded app, then the recipe card. Scene texts are ``footage_script.EXPLAINER``.
+app part, the recorded app, then the recipe card. Scene texts are ``footage_script.EXPLAINER`` (``EXPLAINER_TR`` after ``set_lang("tr")``).
 
 Technique, our choice: QPainter on a QImage (PySide6 and matplotlib are already the app's dependencies; no new
 package, no network), 1920x1080 at 30 fps, raw BGRA frames piped to ffmpeg. Colours are the tokens of the app's
@@ -72,7 +73,79 @@ T = theme.THEMES["vivid"]
 CH = theme.CHARTS["vivid"]
 GL = theme.GLASS["vivid"]
 FONT = theme.UI_FONTS[0]
-LABEL = {"Sugar": ("Sugar", "g"), "Butter": ("Butter", "g"), "OvenTemp": ("Oven", "°C"), "BakeTime": ("Bake time", "min")}
+
+# ----------------------------------------------------------------------------------------------- language
+# Every drawn word lives here, per language ("en" is the default; "tr" is the Turkish video). The numbers never do:
+# they come from the scenario (``Facts``) and are only formatted per language (``num``: decimal comma in Turkish).
+# Turkish wording follows the README (lezzet = taste, dk = minutes) and the spoken ``footage_script.EXPLAINER_TR``.
+
+LANGS = ("en", "tr")
+LABELS = {
+    "en": {"Sugar": ("Sugar", "g"), "Butter": ("Butter", "g"), "OvenTemp": ("Oven", "°C"), "BakeTime": ("Bake time", "min")},
+    "tr": {"Sugar": ("Şeker", "g"), "Butter": ("Tereyağı", "g"), "OvenTemp": ("Fırın", "°C"), "BakeTime": ("Pişirme", "dk")},
+}
+TEXT = {
+    "en": {
+        "hook_title": "What is the best cake recipe?", "synthetic": "Synthetic data · real method",
+        "ofat_title": "Changing one thing at a time", "sugar_test": "Sugar test", "oven_test": "Oven test",
+        "sub_oven": "oven {v}", "sub_sugar": "sugar {v}", "one_at_a_time": "One at a time",
+        "taste_line": "{a}, {b}: taste {t}", "tastiest_cake": "The tastiest cake",
+        "legend_taste_lo": "Taste: lower", "legend_taste_hi": "tastier",
+        "factors_title": "Four knobs to turn, two things to judge", "taste": "Taste", "height": "Height",
+        "taste_sub": "tasting panel score, up to {top}", "height_sub": "measured with a ruler, in cm",
+        "design_title": "A designed set of bakes", "axis_sugar": "Sugar →", "axis_oven": "Oven →",
+        "axis_butter": "↗ Butter", "every": "Every combination of {n} settings: {every} bakes", "bakes": "{shown} bakes",
+        "model_title": "A model learns the pattern", "tastiest": "tastiest", "best_balance": "Best balance",
+        "best_line1": "{sugar} sugar · {oven}", "best_line2": "with {butter} butter, {bake}",
+        "best_line3": "taste {t} · height {h} cm", "legend_both_lo": "both goals: worse", "legend_both_hi": "better",
+        "card_title": "Best cake recipe", "pred_taste": "Predicted taste {t} / {top}",
+        "pred_height": "Predicted height {h} cm", "tip": "Bake it once more to confirm",
+    },
+    "tr": {
+        "hook_title": "En iyi kek tarifi nedir?", "synthetic": "Sentetik veri · gerçek yöntem",
+        "ofat_title": "Her seferinde tek şeyi değiştirmek", "sugar_test": "Şeker testi", "oven_test": "Fırın testi",
+        "sub_oven": "fırın {v}", "sub_sugar": "şeker {v}", "one_at_a_time": "Teker teker",
+        "taste_line": "{a}, {b}: lezzet {t}", "tastiest_cake": "En lezzetli kek",
+        "legend_taste_lo": "Lezzet: düşük", "legend_taste_hi": "daha lezzetli",
+        "factors_title": "Çevrilecek dört düğme, yargılanacak iki şey", "taste": "Lezzet", "height": "Yükseklik",
+        "taste_sub": "tadım paneli puanı, en çok {top}", "height_sub": "cetvelle ölçülür, cm",
+        "design_title": "Tasarlanmış bir pişirme kümesi", "axis_sugar": "Şeker →", "axis_oven": "Fırın →",
+        "axis_butter": "↗ Tereyağı", "every": "{n} ayarın her kombinasyonu: {every} pişirme",
+        "bakes": "{shown} pişirme",
+        "model_title": "Bir model deseni öğrenir", "tastiest": "en lezzetli", "best_balance": "En iyi denge",
+        "best_line1": "{sugar} şeker · {oven}", "best_line2": "{butter} tereyağı, {bake}",
+        "best_line3": "lezzet {t} · yükseklik {h} cm", "legend_both_lo": "iki hedef: kötü",
+        "legend_both_hi": "daha iyi",
+        "card_title": "En iyi kek tarifi", "pred_taste": "Tahmini lezzet {t} / {top}",
+        "pred_height": "Tahmini yükseklik {h} cm", "tip": "Doğrulamak için bir kez daha pişirin",
+    },
+}
+LANG = "en"
+LABEL = LABELS["en"]
+
+
+def set_lang(lang: str) -> None:
+    """Choose the language of the drawn texts and of the scene sentences (``explainer``)."""
+    global LANG, LABEL
+    if lang not in LANGS:
+        raise ValueError(f"unknown language {lang!r}; known: {', '.join(LANGS)}")
+    LANG, LABEL = lang, LABELS[lang]
+
+
+def tx(key: str, **kw) -> str:
+    """The drawn text ``key`` in the current language, with ``kw`` filled in."""
+    return TEXT[LANG][key].format(**kw)
+
+
+def num(v: float, digits: int = 1) -> str:
+    """``v`` to ``digits`` decimals; a decimal comma in Turkish."""
+    out = f"{v:.{digits}f}"
+    return out.replace(".", ",") if LANG == "tr" else out
+
+
+def explainer() -> dict:
+    """The scene sentences of the current language (``footage_script.EXPLAINER`` / ``EXPLAINER_TR``)."""
+    return script.EXPLAINER if LANG == "en" else script.EXPLAINER_TR
 
 
 # ----------------------------------------------------------------------------------------------- scenario facts
@@ -185,7 +258,7 @@ def fmt_x(name: str, v: float) -> str:
     """How a factor value is printed (the README's precision): whole grams and degrees, minutes to 0.1 (a whole
     number of minutes, such as a range end, without the decimal)."""
     if name == "BakeTime" and abs(v - round(v)) > 1e-9:
-        return f"{v:.1f}"
+        return num(v)
     return f"{v:.0f}"
 
 
@@ -233,7 +306,7 @@ def timeline(keys, duration_of: Callable[[str], float], last_hold: float | None 
     """The scenes ``keys`` of ``footage_script.EXPLAINER`` back to back; ``last_hold`` replaces the last tail."""
     scenes, frame = [], 0
     for i, k in enumerate(keys):
-        sents = list(script.EXPLAINER[k])
+        sents = list(explainer()[k])
         sc = Scene(k, sents, [float(duration_of(s)) for s in sents], frame / FPS)
         if last_hold is not None and i == len(keys) - 1:
             sc.tail = last_hold
@@ -660,7 +733,7 @@ class Renderer:
 
     # -- 1. hook
     def scene_hook(self, c: Canvas, sc: Scene, t: float) -> None:
-        title(c, "What is the best cake recipe?", t)
+        title(c, tx("hook_title"), t)
         grow = ease_back(prog(t, 0.3, 1.4))
         if grow > 0:
             draw_cake(c, 960, 800, 500 * grow, candle=ease_out(prog(t, 1.2, 2.0)), t=t)
@@ -674,13 +747,13 @@ class Renderer:
             c.p.drawEllipse(QPointF(x, y), 70 * appear, 70 * appear)
             draw_icon(c, name, x, y, 96 * appear, appear, t)
         b = ease_out(sc.sp(1, t, 0.0, 0.25))
-        pill(c, 960, 935 + 30 * (1 - b), "Synthetic data · real method", 40, b)
+        pill(c, 960, 935 + 30 * (1 - b), tx("synthetic"), 40, b)
 
     # -- 2. one factor at a time
     def scene_ofat(self, c: Canvas, sc: Scene, t: float) -> None:
         from PySide6.QtCore import QPointF
         from PySide6.QtGui import QPen
-        title(c, "Changing one thing at a time", t)
+        title(c, tx("ofat_title"), t)
         m, o = self.ofat_map, self.o
         m.draw(c, ease_out(prog(t, 0.2, 0.8)))
         p1 = [m.to_screen(sg, ov) for sg, ov, _ in o["sugar_tests"]]
@@ -730,10 +803,10 @@ class Renderer:
             c.star(bx, by, 36 * star * pulse, CH["star"], edge=CH["marker_edge"])
             c.mark("truth_best", bx, by)
         # right panel: the two series of test bakes, then the comparison
-        self._tests(c, 1080, 190, "Sugar test", f"oven {with_unit('OvenTemp', o['start']['OvenTemp'])}",
+        self._tests(c, 1080, 190, tx("sugar_test"), tx("sub_oven", v=with_unit('OvenTemp', o['start']['OvenTemp'])),
                     o["sugar_tests"], 0, "Sugar", done1, sc.sp(0, t, 0.85, 0.95), o["sugar_pick"],
                     ease_out(sc.sp(0, t, 0.15, 0.3)) * (1 - lift))
-        self._tests(c, 1080, 550, "Oven test", f"sugar {with_unit('Sugar', o['end']['Sugar'])}",
+        self._tests(c, 1080, 550, tx("oven_test"), tx("sub_sugar", v=with_unit('Sugar', o['end']['Sugar'])),
                     o["oven_tests"], 1, "OvenTemp", done2, sc.sp(1, t, 0.82, 0.95), o["oven_pick"],
                     ease_out(sc.sp(1, t, 0.0, 0.12)) * (1 - lift))
         cmp_a = ease_out(sc.sp(2, t, 0.55, 0.7))
@@ -743,17 +816,17 @@ class Renderer:
             c.p.setPen(QPen(qc(T["orange"], cmp_a), 7))
             c.p.setBrush(qc(T["card"], 0.0))
             c.p.drawEllipse(QPointF(1130, y0 + 85), 22, 22)
-            c.text(1170, y0 + 30, 620, 52, "One at a time", 40, bold=True, align="left", alpha=cmp_a)
-            c.text(1170, y0 + 82, 620, 48, f"{with_unit('Sugar', o['end']['Sugar'])}, "
-                   f"{with_unit('OvenTemp', o['end']['OvenTemp'])}: taste {o['end_taste']:.1f}", 36, T["fg"],
-                   align="left", alpha=cmp_a)
+            c.text(1170, y0 + 30, 620, 52, tx("one_at_a_time"), 40, bold=True, align="left", alpha=cmp_a)
+            c.text(1170, y0 + 82, 620, 48, tx("taste_line", a=with_unit('Sugar', o['end']['Sugar']),
+                                              b=with_unit('OvenTemp', o['end']['OvenTemp']), t=num(o['end_taste'])),
+                   36, T["fg"], align="left", alpha=cmp_a)
             c.star(1130, y0 + 225, 26, CH["star"], cmp_a, edge=CH["marker_edge"])
-            c.text(1170, y0 + 170, 620, 52, "The tastiest cake", 40, bold=True, align="left", alpha=cmp_a)
-            c.text(1170, y0 + 222, 620, 48, f"{with_unit('Sugar', o['best']['Sugar'])}, "
-                   f"{with_unit('OvenTemp', o['best']['OvenTemp'])}: taste {o['best_taste']:.1f}", 36, T["fg"],
-                   align="left", alpha=cmp_a)
+            c.text(1170, y0 + 170, 620, 52, tx("tastiest_cake"), 40, bold=True, align="left", alpha=cmp_a)
+            c.text(1170, y0 + 222, 620, 48, tx("taste_line", a=with_unit('Sugar', o['best']['Sugar']),
+                                               b=with_unit('OvenTemp', o['best']['OvenTemp']), t=num(o['best_taste'])),
+                   36, T["fg"], align="left", alpha=cmp_a)
         lg = ease_out(prog(t, 0.4, 1.0))
-        self._legend(c, 1080, 940, 740, "Taste: lower", "tastier", lg)
+        self._legend(c, 1080, 940, 740, tx("legend_taste_lo"), tx("legend_taste_hi"), lg)
 
     def _tests(self, c: Canvas, x, y, head, sub, tests, axis, name, done, pick_p, pick_i, alpha) -> None:
         from PySide6.QtCore import QRectF
@@ -803,7 +876,7 @@ class Renderer:
     def scene_factors(self, c: Canvas, sc: Scene, t: float) -> None:
         from PySide6.QtCore import QPointF, QRectF
         from PySide6.QtGui import QPen
-        title(c, "Four knobs to turn, two things to judge", t)
+        title(c, tx("factors_title"), t)
         for i, f in enumerate(self.f.factors):
             a = ease_out(sc.sp(0, t, 0.08 + 0.13 * i, 0.25 + 0.13 * i))
             if a <= 0:
@@ -830,8 +903,8 @@ class Renderer:
         if a > 0:
             x, y = 100, 620 + 40 * (1 - a)
             c.card(x, y, 840, 370, a)
-            c.text(x + 30, y + 20, 780, 60, "Taste", 46, bold=True, align="left", alpha=a)
-            c.text(x + 30, y + 80, 780, 48, f"tasting panel score, up to {taste_top:.0f}", 36, T["muted"],
+            c.text(x + 30, y + 20, 780, 60, tx("taste"), 46, bold=True, align="left", alpha=a)
+            c.text(x + 30, y + 80, 780, 48, tx("taste_sub", top=f"{taste_top:.0f}"), 36, T["muted"],
                    align="left", alpha=a)
             fill = 0.5 + 0.5 * ease_out(sc.sp(1, t, 0.1, 0.5))
             for i in range(int(taste_top)):
@@ -841,8 +914,8 @@ class Renderer:
         if b > 0:
             x, y = 980, 620 + 40 * (1 - b)
             c.card(x, y, 840, 370, b)
-            c.text(x + 30, y + 20, 460, 60, "Height", 46, bold=True, align="left", alpha=b)
-            c.text(x + 30, y + 80, 460, 48, "measured with a ruler, in cm", 36, T["muted"], align="left", alpha=b)
+            c.text(x + 30, y + 20, 460, 60, tx("height"), 46, bold=True, align="left", alpha=b)
+            c.text(x + 30, y + 80, 460, 48, tx("height_sub"), 36, T["muted"], align="left", alpha=b)
             rise = 0.55 + 0.25 * ease_out(sc.sp(1, t, 0.55, 0.9)) + 0.03 * math.sin(t * 2.2)
             draw_cake(c, x + 250, y + 335, 230, b, rise=rise)
             rx, ry0, ry1 = x + 560, y + 340, y + 50              # the ruler: 0 .. the height target
@@ -860,7 +933,7 @@ class Renderer:
     def scene_design(self, c: Canvas, sc: Scene, t: float) -> None:
         from PySide6.QtCore import QPointF
         from PySide6.QtGui import QPen
-        title(c, "A designed set of bakes", t)
+        title(c, tx("design_title"), t)
         bt = self.f.factor("BakeTime")
         levels = [bt["low"], natural(bt, 0.0), bt["high"]]
         s = 260
@@ -881,13 +954,13 @@ class Renderer:
             c.text(cx - 220, oy + 30, 440, 52, f"{LABEL['BakeTime'][0]} {with_unit('BakeTime', lv)}", 40,
                    T["fg_strong"], bold=True, alpha=cubes_a)
             if j == 0:
-                c.text(ox, oy + 2, s, 38, "Sugar →", 26, T["muted"], alpha=cubes_a, main=False)
+                c.text(ox, oy + 2, s, 38, tx("axis_sugar"), 26, T["muted"], alpha=cubes_a, main=False)
                 c.p.save()
                 c.p.translate(ox - 22, oy - s / 2)
                 c.p.rotate(-90)
-                c.text(-s / 2, -19, s, 38, "Oven →", 26, T["muted"], alpha=cubes_a, main=False)
+                c.text(-s / 2, -19, s, 38, tx("axis_oven"), 26, T["muted"], alpha=cubes_a, main=False)
                 c.p.restore()
-                c.text(ox + s + dx / 2 - 10, oy - dy / 2 - 34, 160, 38, "↗ Butter", 26, T["muted"], align="left",
+                c.text(ox + s + dx / 2 - 10, oy - dy / 2 - 34, 160, 38, tx("axis_butter"), 26, T["muted"], align="left",
                        alpha=cubes_a, main=False)
         order = {"factorial": 0, "axial": 1, "centre": 2}   # corners, middles of the sides, the middle recipe
         rows = sorted(self.f.rows, key=lambda r: (order[r["run_type"]], r["run_order"]))
@@ -923,31 +996,30 @@ class Renderer:
                            main=False)
         every = OFAT_LEVELS ** len(self.f.factors)
         a = ease_out(sc.sp(0, t, 0.0, 0.12))
-        c.text(160, 830, 1600, 56, f"Every combination of {OFAT_LEVELS} settings: {every} bakes", 42, T["muted"],
+        c.text(160, 830, 1600, 56, tx("every", n=OFAT_LEVELS, every=every), 42, T["muted"],
                alpha=a)
         strike = ease(sc.sp(0, t, 0.25, 0.38))
         if strike > 0:
             from PySide6.QtGui import QFontMetricsF
-            wtxt = QFontMetricsF(c.font(42)).horizontalAdvance(
-                f"Every combination of {OFAT_LEVELS} settings: {every} bakes")
+            wtxt = QFontMetricsF(c.font(42)).horizontalAdvance(tx("every", n=OFAT_LEVELS, every=every))
             c.p.setPen(QPen(qc(T["pink"]), 6))
             c.p.drawLine(QPointF(960 - wtxt / 2, 858), QPointF(960 - wtxt / 2 + wtxt * strike, 858))
         if shown:
             pop = 1 + 0.08 * math.sin(t * 6) * sc.sp(1, t, 0.0, 0.4) * (1 - sc.sp(1, t, 0.6, 1.0))
-            c.text(460, 895, 1000, 100, f"{shown} bakes", int(76 * pop), T["big_value"], bold=True)
+            c.text(460, 895, 1000, 100, tx("bakes", shown=shown), int(76 * pop), T["big_value"], bold=True)
             c.log.append({"count": shown})
 
     # -- 5. the model
     def scene_model(self, c: Canvas, sc: Scene, t: float) -> None:
         from PySide6.QtCore import QPointF, Qt
         from PySide6.QtGui import QPen
-        title(c, "A model learns the pattern", t)
+        title(c, tx("model_title"), t)
         f = self.f
         m = self.model_map
         m.draw(c, ease_out(prog(t, 0.1, 0.6)))
         reveal = ease(sc.sp(0, t, 0.25, 0.9))
         fog(c, m.rect, 1.0 - reveal, [])
-        for mm, name, a0 in ((self.taste_map, "Taste", 0.35), (self.height_map, "Height", 0.6)):
+        for mm, name, a0 in ((self.taste_map, tx("taste"), 0.35), (self.height_map, tx("height"), 0.6)):
             a = ease_out(sc.sp(0, t, a0, a0 + 0.2))
             if a <= 0:
                 continue
@@ -961,7 +1033,7 @@ class Renderer:
             c.p.setPen(QPen(qc(CH["marker_edge"], 0.9 * ghost), 4, Qt.DashLine))
             c.p.drawLine(QPointF(gx, gy), QPointF(gx + (bx - gx) * ghost, gy + (by - gy) * ghost))
             c.star(gx, gy, 30, CH["star"], 0.45 * ghost, edge=CH["marker_edge"])
-            pill(c, gx, gy - 110, "tastiest", 36, ghost)
+            pill(c, gx, gy - 110, tx("tastiest"), 36, ghost)
             c.mark("taste_only", gx, gy)
         star = ease_back(sc.sp(1, t, 0.3, 0.5))
         if star > 0:
@@ -974,14 +1046,16 @@ class Renderer:
         if a > 0:
             x, y = 1130, 620 + 30 * (1 - a)
             c.card(x, y, 680, 330, a)
-            c.text(x + 30, y + 20, 620, 56, "Best balance", 44, T["big_value"], bold=True, align="left", alpha=a)
-            c.text(x + 30, y + 86, 620, 50, f"{with_unit('Sugar', f.best_x['Sugar'])} sugar · "
-                   f"{with_unit('OvenTemp', f.best_x['OvenTemp'])}", 40, bold=True, align="left", alpha=a)
-            c.text(x + 30, y + 146, 620, 48, f"with {with_unit('Butter', f.best_x['Butter'])} butter, "
-                   f"{with_unit('BakeTime', f.best_x['BakeTime'])}", 36, T["fg"], align="left", alpha=a)
-            c.text(x + 30, y + 220, 620, 50, f"taste {f.best_y['Taste']:.1f} · height "
-                   f"{f.best_y['Height']:.1f} cm", 40, T["fg_strong"], bold=True, align="left", alpha=a)
-        self._legend(c, 1130, 965, 680, "both goals: worse", "better", ease_out(sc.sp(0, t, 0.8, 1.0)))
+            c.text(x + 30, y + 20, 620, 56, tx("best_balance"), 44, T["big_value"], bold=True, align="left", alpha=a)
+            c.text(x + 30, y + 86, 620, 50, tx("best_line1", sugar=with_unit('Sugar', f.best_x['Sugar']),
+                                               oven=with_unit('OvenTemp', f.best_x['OvenTemp'])),
+                   40, bold=True, align="left", alpha=a)
+            c.text(x + 30, y + 146, 620, 48, tx("best_line2", butter=with_unit('Butter', f.best_x['Butter']),
+                                                bake=with_unit('BakeTime', f.best_x['BakeTime'])),
+                   36, T["fg"], align="left", alpha=a)
+            c.text(x + 30, y + 220, 620, 50, tx("best_line3", t=num(f.best_y['Taste']), h=num(f.best_y['Height'])),
+                   40, T["fg_strong"], bold=True, align="left", alpha=a)
+        self._legend(c, 1130, 965, 680, tx("legend_both_lo"), tx("legend_both_hi"), ease_out(sc.sp(0, t, 0.8, 1.0)))
 
     # -- 7. the recipe card
     def scene_card(self, c: Canvas, sc: Scene, t: float) -> None:
@@ -999,7 +1073,7 @@ class Renderer:
         c.p.setBrush(QBrush(g))
         c.p.drawRoundedRect(QRectF(x0, y0, w, 130), 34, 34)
         c.p.fillRect(QRectF(x0, y0 + 90, w, 40), QBrush(g))
-        c.text(x0 + 40, y0 + 20, w - 80, 90, "Best cake recipe", 62, T["primary_fg"], bold=True, alpha=a)
+        c.text(x0 + 40, y0 + 20, w - 80, 90, tx("card_title"), 62, T["primary_fg"], bold=True, alpha=a)
         for i, name in enumerate(LABEL):
             r = ease_out(sc.sp(0, t, 0.05 + 0.08 * i, 0.15 + 0.08 * i))
             if r <= 0:
@@ -1015,9 +1089,9 @@ class Renderer:
         if pr > 0:
             y = y0 + 590
             top = float(f.goals["Taste"]["target"])
-            c.text(x0 + 60, y, w - 120, 64, f"Predicted taste {f.best_y['Taste']:.1f} / {top:.0f}", 48,
+            c.text(x0 + 60, y, w - 120, 64, tx("pred_taste", t=num(f.best_y['Taste']), top=f"{top:.0f}"), 48,
                    T["fg_strong"], bold=True, align="left", alpha=pr)
-            c.text(x0 + 60, y + 80, w - 120, 64, f"Predicted height {f.best_y['Height']:.1f} cm", 48,
+            c.text(x0 + 60, y + 80, w - 120, 64, tx("pred_height", h=num(f.best_y['Height'])), 48,
                    T["fg_strong"], bold=True, align="left", alpha=pr)
             n = int(top)
             for i in range(n):
@@ -1027,7 +1101,7 @@ class Renderer:
         if cake > 0:
             draw_cake(c, 290, 820, 360 * cake, candle=ease_out(prog(t, 1.0, 1.8)), t=t)
         tip = ease_out(sc.sp(1, t, 0.0, 0.3))
-        pill(c, x0 + w / 2, y0 + h - 100, "Bake it once more to confirm", 36, tip, fill=T["pill_bg"], fg=T["pill_fg"])
+        pill(c, x0 + w / 2, y0 + h - 100, tx("tip"), 36, tip, fill=T["pill_bg"], fg=T["pill_fg"])
 
 
 def _cube_edges():
@@ -1091,7 +1165,9 @@ def main(argv=None) -> int:
     ap.add_argument("--still", nargs=2, metavar=("SCENE", "SECONDS"), help="write one frame of one scene")
     ap.add_argument("--render", type=Path, metavar="OUT.mkv", help="silent preview of all scenes (needs ffmpeg)")
     ap.add_argument("--out", type=Path, default=Path("frame.png"))
+    ap.add_argument("--lang", choices=LANGS, default="en", help="language of the drawn texts and scene sentences")
     a = ap.parse_args(argv)
+    set_lang(a.lang)
     if a.dry_run or a.still:
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     if not (a.dry_run or a.still or a.render):
