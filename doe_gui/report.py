@@ -417,7 +417,8 @@ def page_footer(index: int, pages: int) -> str:
 
 
 def page_credit() -> str:
-    """Bottom-left text of every PDF page: 'Doemetry 2.1 — Fırat Tekmanlı'."""
+    """Bottom-left text of every PDF page: 'Doemetry <major.minor> — Fırat Tekmanlı'
+    (``about.credit_line()``; the version comes from ``doe_gui.__version__``)."""
     return credit_line()
 
 
