@@ -33,6 +33,7 @@ LINKS = [                      # what the About dialog links to, in display orde
     "https://github.com/toklutimur",
     "https://www.linkedin.com/in/tekmanli",
     "https://www.youtube.com/@toklutimuur",
+    "https://buymeacoffee.com/toklutimur",
     "https://github.com/toklutimur/doemetry",
 ]
 
@@ -90,8 +91,9 @@ def test_about_dialog_opens_from_the_menu_bar_and_shows_every_fact_once(win, app
         assert _hrefs(html) == LINKS                    # each link once, clickable, nothing else
         # a link is a logo plus a name inside one anchor: never a bare URL as text
         shown = {"mailto:toklutimur@gmail.com": "toklutimur@gmail.com", LINKS[1]: "@toklutimur",
-                 LINKS[2]: "Fırat Tekmanlı", LINKS[3]: "@toklutimuur", LINKS[4]: "toklutimur/doemetry"}
-        icons = ["mail", "github", "linkedin", "youtube", "github"]
+                 LINKS[2]: "Fırat Tekmanlı", LINKS[3]: "@toklutimuur",
+                 LINKS[4]: "Bana bir kahve ısmarla", LINKS[5]: "toklutimur/doemetry"}
+        icons = ["mail", "github", "linkedin", "youtube", "coffee", "github"]
         for url, icon in zip(LINKS, icons):
             m = re.search(rf'<a href="{re.escape(url)}"><img src="[^"]*about_{icon}\.png"[^>]*>&nbsp;([^<]+)</a>', html)
             assert m and m.group(1) == shown[url], url
@@ -113,6 +115,28 @@ def test_about_dialog_opens_from_the_menu_bar_and_shows_every_fact_once(win, app
     finally:
         dlg.close()
         dlg.deleteLater()
+
+
+def test_support_link_is_the_funding_file_and_is_labelled_per_language():
+    """Buy Me a Coffee: one URL in ABOUT, the same one in .github/FUNDING.yml and pyproject, label per UI language."""
+    from doe_gui import i18n
+
+    url = "https://buymeacoffee.com/toklutimur"
+    assert about.ABOUT["support"] == url
+    assert (ROOT / ".github" / "FUNDING.yml").read_text(encoding="utf-8").splitlines() == ["buy_me_a_coffee: toklutimur"]
+    assert f'Funding = "{url}"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    anchor = rf'<a href="{re.escape(url)}"><img src="[^"]*about_coffee\.png"[^>]*>&nbsp;([^<]+)</a>'
+    labels = {}
+    old = i18n.language()
+    try:
+        for code in ("tr", "en"):
+            i18n.set_language(code)
+            html = about.about_html()
+            assert _hrefs(html).count(url) == 1
+            labels[code] = re.search(anchor, html).group(1)
+    finally:
+        i18n.set_language(old)
+    assert labels == {"tr": "Bana bir kahve ısmarla", "en": "Buy me a coffee"}
 
 
 def test_the_citation_holds_the_citation_file_facts():

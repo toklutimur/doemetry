@@ -33,6 +33,8 @@ ABOUT = {
         ("LinkedIn", "https://www.linkedin.com/in/tekmanli"),
         ("YouTube", "https://www.youtube.com/@toklutimuur"),
     ),
+    "support_name": "Buy Me a Coffee",   # the LINK_ICON key of the support row
+    "support": "https://buymeacoffee.com/toklutimur",   # voluntary support; also .github/FUNDING.yml (buy_me_a_coffee)
 }
 
 
@@ -52,7 +54,7 @@ LINK_TEXT = {   # what a contact row shows beside its logo (never the URL); keye
     "YouTube": "@toklutimuur",
 }
 LINK_ICON = {"E-posta": "about_mail.png", "GitHub": "about_github.png", "LinkedIn": "about_linkedin.png",
-             "YouTube": "about_youtube.png"}
+             "YouTube": "about_youtube.png", "Buy Me a Coffee": "about_coffee.png"}
 ICON_PX = 20
 
 
@@ -70,8 +72,9 @@ def _logo_a(url: str, label: str, shown: str) -> str:
 
 
 def all_links() -> list[str]:
-    """Every URL the About dialog links to, in display order: e-mail, the profiles, the project repository."""
-    return ["mailto:" + ABOUT["email"]] + [url for _, url in ABOUT["links"]] + [ABOUT["repo"]]
+    """Every URL the About dialog links to, in display order: e-mail, the profiles, the support page, the project
+    repository."""
+    return ["mailto:" + ABOUT["email"]] + [url for _, url in ABOUT["links"]] + [ABOUT["support"], ABOUT["repo"]]
 
 
 def citation() -> str:
@@ -104,6 +107,7 @@ def about_html() -> str:
     a = ABOUT
     rows = [_logo_a("mailto:" + a["email"], "E-posta", a["email"])]
     rows += [_logo_a(url, label, LINK_TEXT[label]) for label, url in a["links"]]
+    rows.append(_logo_a(a["support"], a["support_name"], tr("Bana bir kahve ısmarla")))   # support row, same link style
     contact = "".join(f"<tr><td>{v}</td></tr>" for v in rows)
     parts = " · ".join(f"{escape(n)} {escape(v)}" for n, v in components())
     return (tr(
