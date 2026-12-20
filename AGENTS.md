@@ -24,7 +24,8 @@ Python DoE tool (`doe/`), built from the published DoE literature (references in
   `tutorials/generate.py`, rerun `python tutorials/generate.py` and commit; `tests/test_tutorials.py` regenerates and compares
   every file and checks the CLI recovers the planted model. `tutorials/README.md` is bilingual like the root one.
 - `python tutorials/record_footage.py --all` (or `--scenario 01_tablet`) records the narrated videos `tutorials/<nn>_<key>/footage.mp4`
-  (English, ElevenLabs voice, needs `ELEVENLABS_API_KEY` and ffmpeg; `--dry-run` drives the GUI offscreen without either). The videos and
+  (English by default, ElevenLabs voice, needs `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ID` (or `--voice-id`; the id is never committed) and ffmpeg; `--dry-run` drives the GUI offscreen without them).
+  `--lang tr` runs the Turkish UI with `NARRATION_TR`/`EXPLAINER_TR` from `footage_script.py` and writes `footage_tr.mp4`; `--join [--lang tr]` joins the nine into `tutorials/tr_all.mp4` (`en_all.mp4`); `--tempo` (default 1.12) is the ffmpeg atempo applied to every sentence, `--model` defaults to `eleven_v4`. The videos and
   `tutorials/.narration_cache/` are git-ignored and outside the generated-data comparison; narration lives in `tutorials/footage_script.py`.
   The recorder drives the app in-process and never sends OS input; `tests/test_record_footage.py` checks the README numbers through it.
   `09_cake` is the general-audience video: motion graphics from `tutorials/motion_graphics.py` (QPainter offscreen, vivid theme colours, every number from the scenario; `tests/test_motion_graphics.py`), then the app recording, then a recipe card, joined with ffmpeg.

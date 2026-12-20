@@ -5,6 +5,11 @@
     python tutorials/record_footage.py --all                  # all nine, to tutorials/<nn>_<key>/footage.mp4
     python tutorials/record_footage.py --scenario 01_tablet   # one
     python tutorials/record_footage.py --all --dry-run        # drive the GUI offscreen, no ffmpeg, no TTS
+    python tutorials/record_footage.py --all --lang tr        # Turkish UI + narration -> <nn>_<key>/footage_tr.mp4
+    python tutorials/record_footage.py --join --lang tr       # the nine footage_tr.mp4 -> tutorials/tr_all.mp4
+
+The voice id comes from ``--voice-id`` or the environment variable ``ELEVENLABS_VOICE_ID`` (never committed); the
+default model ``eleven_v4`` runs through the text-to-dialogue API, every sentence is sped up by ``--tempo`` (1.12).
 
 How it works
 - The Doemetry window is driven in-process (Qt widgets and signals), never with OS input: the user's real mouse
@@ -16,7 +21,7 @@ How it works
   exactly that rectangle (gdigrab, Windows). Narration is ElevenLabs text to speech, cached per sentence in
   ``tutorials/.narration_cache/``; each sentence is mixed in at the wall-clock moment it started.
 - Settings live in a temporary folder: the user's own settings and recent files are untouched.
-- Outputs (``footage.mp4``, the narration cache) are git-ignored and not part of ``tests/test_tutorials.py``.
+- Outputs (``footage.mp4``, ``footage_tr.mp4``, ``en_all.mp4``, ``tr_all.mp4``, the narration cache) are git-ignored and not part of ``tests/test_tutorials.py``.
 - The cake (``09_cake``, ``footage_script.EXPLAINER_KEY``) is the general-audience video: motion-graphics scenes
   (``motion_graphics.py``, narrated with the same voice), then this same app recording, then a recipe card; the
   three parts are joined with ffmpeg. Its dry run also renders the scenes (every 10th frame) offscreen.
@@ -44,8 +49,14 @@ TUT = Path(__file__).resolve().parent
 ROOT = TUT.parent
 sys.path.insert(0, str(ROOT))
 
-DEFAULT_VOICE = "twERlagNVrN5sMmbNzFL"
-DEFAULT_MODEL = "eleven_multilingual_v2"
+VOICE_ENV = "ELEVENLABS_VOICE_ID"   # the voice id is never committed (public repo): --voice-id or this variable
+DEFAULT_MODEL = "eleven_v4"
+LEGACY_MODEL = "eleven_multilingual_v2"   # still served by the plain text-to-speech endpoint
+DIALOGUE_MODELS = ("eleven_v4",)   # served through the text-to-dialogue endpoint (one input)
+DEFAULT_TEMPO = 1.12   # every sentence is sped up with ffmpeg atempo after synthesis
+STABILITY, SIMILARITY = 0.5, 0.75
+LANGS = ("en", "tr")
+LANG = "en"   # the language of this run (``set_lang``): UI, narration, output names
 CACHE = TUT / ".narration_cache"
 ACT_NATURAL = 2.8   # seconds one unscaled act (a few glides, ripples and typed cells) takes
 GAP = 0.35            # seconds of silence between sentences
@@ -63,6 +74,51 @@ def _load(name: str, path: Path):
 
 script = _load("footage_script", TUT / "footage_script.py")
 PHASES, NARRATION = script.PHASES, script.NARRATION
+
+
+def set_lang(lang: str) -> None:
+    """Choose the language of this process (before any ``doe_gui`` import: the UI language is fixed per process)."""
+    global LANG
+    if lang not in LANGS:
+        raise ValueError(f"unknown language {lang!r}; known: {', '.join(LANGS)}")
+    LANG = lang
+
+
+def narration_table(lang: str) -> dict:
+    """``{key: {phase: [sentences]}}`` of ``lang``; Turkish comes from ``footage_script.NARRATION_TR`` (read defensively)."""
+    return NARRATION if lang == "en" else (getattr(script, "NARRATION_TR", None) or {})
+
+
+def explainer_table(lang: str) -> dict:
+    """``{scene: [sentences]}`` of the explainer in ``lang`` (Turkish: ``footage_script.EXPLAINER_TR``)."""
+    return script.EXPLAINER if lang == "en" else (getattr(script, "EXPLAINER_TR", None) or {})
+
+
+def narration_for(key: str, lang: str | None = None) -> dict:
+    lang = lang or LANG
+    table = narration_table(lang)
+    if key not in table:
+        raise RuntimeError(f"Turkish narration missing for {key}" if lang == "tr" else f"{lang} narration missing for {key}")
+    return table[key]
+
+
+def check_narration(keys: list[str], lang: str) -> None:
+    """Fail early and clearly when the language table lacks a scenario (or the explainer scenes of the cake)."""
+    for key in keys:
+        narration_for(key, lang)
+        if key == script.EXPLAINER_KEY:
+            missing = [k for k in script.EXPLAINER_ORDER if k != "app" and k not in explainer_table(lang)]
+            if missing:
+                raise RuntimeError(f"{'Turkish' if lang == 'tr' else lang} narration missing for {key} explainer scenes "
+                                   f"{', '.join(missing)}")
+
+
+def footage_name(lang: str | None = None) -> str:
+    return "footage.mp4" if (lang or LANG) == "en" else f"footage_{lang or LANG}.mp4"
+
+
+def joined_path(lang: str) -> Path:
+    return TUT / f"{lang}_all.mp4"
 
 
 def scenarios() -> dict[str, Path]:
@@ -85,42 +141,84 @@ def read_csv(path: Path) -> list[dict]:
 
 # ----------------------------------------------------------------------------------------------- text to speech
 
-def tts_key(text: str, voice: str, model: str) -> str:
-    return hashlib.sha256(f"{voice}|{model}|{text}".encode("utf-8")).hexdigest()[:32]
+def tts_key(text: str, voice: str, model: str, tempo: float | None = None) -> str:
+    """Cache key. ``tempo`` None is the raw synthesis, a number the sped-up file; the ``v2`` prefix keeps every key
+    apart from the old (voice|model|text) cache entries."""
+    return hashlib.sha256(f"v2|{voice}|{model}|{tempo!r}|{text}".encode("utf-8")).hexdigest()[:32]
+
+
+def tempo_command(src: Path, dst: Path, tempo: float) -> list[str]:
+    return ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", str(src), "-af", f"atempo={tempo:g}",
+            "-c:a", "libmp3lame", "-b:a", "128k", str(dst)]
+
+
+def request_for(model: str, voice: str, text: str, key: str) -> urllib.request.Request:
+    """The ElevenLabs request. ``eleven_v4`` goes through text-to-dialogue with one input (plain text, stability and
+    similarity only: style, speaker boost and speed are not accepted there); the older models use text-to-speech."""
+    headers = {"xi-api-key": key, "Content-Type": "application/json", "Accept": "audio/mpeg",
+               "User-Agent": "doemetry-footage/1"}
+    if model in DIALOGUE_MODELS:
+        body = {"inputs": [{"text": text, "voice_id": voice}], "model_id": model,
+                "settings": {"stability": STABILITY, "similarity": SIMILARITY}}
+        url = "https://api.elevenlabs.io/v1/text-to-dialogue?output_format=mp3_44100_128"
+    else:
+        body = {"text": text, "model_id": model,
+                "voice_settings": {"stability": STABILITY, "similarity_boost": SIMILARITY, "style": 0.0,
+                                   "use_speaker_boost": True}}
+        url = f"https://api.elevenlabs.io/v1/text-to-speech/{voice}?output_format=mp3_44100_128"
+    return urllib.request.Request(url, data=json.dumps(body).encode(), headers=headers)
 
 
 @dataclass
 class Voice:
-    """Cached ElevenLabs text to speech. ``billed`` counts the characters sent (cache hits are free)."""
-    voice: str = DEFAULT_VOICE
+    """Cached ElevenLabs text to speech, sped up by ``tempo`` (ffmpeg atempo). Every duration used for timing is
+    measured on the sped-up file. ``billed`` counts the characters sent (cache hits are free); the raw synthesis is
+    cached too, so changing only ``tempo`` costs no characters. The voice id is never printed or committed."""
+    voice: str = ""
     model: str = DEFAULT_MODEL
     cache: Path = CACHE
+    tempo: float = DEFAULT_TEMPO
+    run: Callable = subprocess.run
     billed: int = 0
     calls: int = 0
 
-    def path(self, text: str) -> Path:
-        return self.cache / f"{tts_key(text, self.voice, self.model)}.mp3"
+    def raw_path(self, text: str) -> Path:
+        return self.cache / f"{tts_key(text, self.voice, self.model)}.raw.mp3"
 
-    def synth(self, text: str) -> Path:
-        out = self.path(text)
-        if out.exists() and out.stat().st_size > 0:
-            return out
+    def path(self, text: str) -> Path:
+        """The sped-up file: what is mixed into the video and what durations are measured on."""
+        return self.cache / f"{tts_key(text, self.voice, self.model, self.tempo)}.mp3"
+
+    @staticmethod
+    def _have(p: Path) -> bool:
+        return p.exists() and p.stat().st_size > 0
+
+    def _fetch(self, text: str) -> Path:
+        raw = self.raw_path(text)
+        if self._have(raw):
+            return raw
         key = os.environ.get("ELEVENLABS_API_KEY")
         if not key:
             raise RuntimeError("ELEVENLABS_API_KEY is not set")
-        body = json.dumps({"text": text, "model_id": self.model,
-                           "voice_settings": {"stability": 0.55, "similarity_boost": 0.85, "style": 0.0,
-                                              "use_speaker_boost": True}}).encode()
-        req = urllib.request.Request(
-            f"https://api.elevenlabs.io/v1/text-to-speech/{self.voice}?output_format=mp3_44100_128", data=body,
-            headers={"xi-api-key": key, "Content-Type": "application/json", "Accept": "audio/mpeg",
-                     "User-Agent": "doemetry-footage/1"})
-        with urllib.request.urlopen(req, timeout=120) as r:
+        if not self.voice:
+            raise RuntimeError(f"no voice id: pass --voice-id or set {VOICE_ENV}")
+        with urllib.request.urlopen(request_for(self.model, self.voice, text, key), timeout=120) as r:
             data = r.read()
         self.cache.mkdir(parents=True, exist_ok=True)
-        out.write_bytes(data)
+        raw.write_bytes(data)
         self.billed += len(text)
         self.calls += 1
+        return raw
+
+    def synth(self, text: str) -> Path:
+        out = self.path(text)
+        if self._have(out):
+            return out
+        raw = self._fetch(text)
+        self.cache.mkdir(parents=True, exist_ok=True)
+        part = out.with_name(out.name + ".part.mp3")
+        self.run(tempo_command(raw, part, self.tempo), check=True, capture_output=True)
+        part.replace(out)
         return out
 
     def duration(self, text: str) -> float:
@@ -444,7 +542,7 @@ def build_steps(run: Run) -> list[Step]:
 
     win, st, d, f, o = run.win, run.st, run.design, run.fit, run.opt
     dd = d["design"]
-    narr = NARRATION[run.key]
+    narr = narration_for(run.key)
     derived = f.get("derived", {})
 
     def intro_act(_b):
@@ -740,7 +838,7 @@ def run_steps(run: Run, steps: list[Step], duration_of: Callable[[str], float], 
 def make_window(tmp: Path, st_factory):
     """The app window with isolated settings. Returns (app, win, settings)."""
     from PySide6.QtCore import QSettings
-    os.environ["DOE_LANG"] = "en"   # the videos are English; must be set before doe_gui is imported
+    os.environ["DOE_LANG"] = LANG   # the UI follows --lang; must be set before doe_gui is imported
     from doe_gui.app import make_app
     from doe_gui.mainwindow import START, MainWindow
 
@@ -782,6 +880,8 @@ def run_scenario(folder: Path, fast: bool, geometry=None, duration_of=None, tmp:
         facts = dict(st.facts)
         facts["messages"] = list(getattr(win, "messages", []))
         facts["project_name"] = win.project.name if hasattr(win.project, "name") else ""
+        from doe_gui import i18n
+        facts["ui_lang"] = i18n.language()   # the dry run proves the UI really followed --lang
         return facts, timing
     finally:
         try:
@@ -867,11 +967,11 @@ def screen_capture_works(geometry) -> bool:
 def record(folder: Path, voice: Voice, geometry, mode: str = "screen", keep: Path | None = None,
            runner: Callable = None, spawn: Callable = subprocess.Popen, mux: Callable = subprocess.run,
            out: Path | None = None, hold: float = 3.0) -> Path:
-    """Record one scenario to ``<folder>/footage.mp4`` (or ``out``). ``mode``: "screen" (gdigrab of ``geometry`` in
+    """Record one scenario to ``<folder>/footage.mp4`` (``footage_tr.mp4`` for Turkish) or ``out``. ``mode``: "screen" (gdigrab of ``geometry`` in
     real time) or "grab" (frames rendered by Qt on a virtual clock, nothing on any monitor). ``runner``/``spawn``/
     ``mux`` are injectable so the tests can run this exact path without ffmpeg; ``hold`` is the still end."""
     runner = runner or run_scenario
-    out = out or folder / "footage.mp4"
+    out = out or folder / footage_name()
     work = Path(tempfile.mkdtemp(prefix="doe-footage-"))
     raw = work / "raw.mkv"
     proc = None
@@ -919,7 +1019,9 @@ APP_HOLD = 1.5   # the app part of an explained video ends shorter: the recipe c
 
 
 def motion():
-    return _load("motion_graphics", TUT / "motion_graphics.py")
+    mg = _load("motion_graphics", TUT / "motion_graphics.py")
+    mg.set_lang(LANG)   # drawn texts and scene sentences follow --lang
+    return mg
 
 
 def explainer_parts(duration_of: Callable[[str], float]):
@@ -963,7 +1065,7 @@ def record_explained(folder: Path, voice: Voice, geometry, mode: str = "screen",
         parts.append(voiced)
     app = record(folder, voice, geometry, mode, runner=runner, spawn=spawn, mux=mux, out=work / "app.mp4",
                  hold=APP_HOLD)
-    out = folder / "footage.mp4"
+    out = folder / footage_name()
     mux(concat_command([parts[0], app, parts[1]], out), check=True)
     shutil.rmtree(work, ignore_errors=True)
     return out
@@ -985,6 +1087,30 @@ def explainer_dry_run(folder: Path, stride: int = 10) -> dict:
             "card": [e["text"] for e in log if "text" in e]}
 
 
+# ----------------------------------------------------------------------------------------------- join
+
+def segments(lang: str) -> list[Path]:
+    """The nine per-scenario videos of ``lang`` in folder-number order; a missing one is an error."""
+    folders = scenarios()
+    paths = [folder / footage_name(lang) for folder in folders.values()]
+    missing = [str(p.relative_to(TUT)) if p.is_relative_to(TUT) else str(p) for p in paths if not p.exists()]
+    if missing:
+        raise FileNotFoundError(f"cannot join: missing {len(missing)} segment(s): {', '.join(missing)}")
+    return paths
+
+
+def join_command(parts: list[Path], out: Path) -> list[str]:
+    """One video from all segments: same re-encoding concat as the explained video, audio stays in sync."""
+    return concat_command(parts, out)
+
+
+def join(lang: str, run: Callable = subprocess.run) -> Path:
+    parts = segments(lang)
+    out = joined_path(lang)
+    run(join_command(parts, out), check=True)
+    return out
+
+
 # ----------------------------------------------------------------------------------------------- command line
 
 def main(argv=None) -> int:
@@ -992,8 +1118,15 @@ def main(argv=None) -> int:
     ap.add_argument("--all", action="store_true", help="every scenario")
     ap.add_argument("--scenario", action="append", default=[], metavar="NN_KEY", help="e.g. 01_tablet (repeatable)")
     ap.add_argument("--dry-run", action="store_true", help="drive the GUI offscreen: no ffmpeg, no text to speech")
-    ap.add_argument("--voice-id", default=DEFAULT_VOICE)
-    ap.add_argument("--model", default=DEFAULT_MODEL)
+    ap.add_argument("--voice-id", default=None, help=f"ElevenLabs voice id (default: env {VOICE_ENV}; never committed)")
+    ap.add_argument("--model", default=DEFAULT_MODEL,
+                    help=f"{DEFAULT_MODEL} (text-to-dialogue) or {LEGACY_MODEL} (text-to-speech)")
+    ap.add_argument("--tempo", type=float, default=DEFAULT_TEMPO,
+                    help="ffmpeg atempo factor applied to every sentence after synthesis (default %(default)s)")
+    ap.add_argument("--lang", choices=LANGS, default="en",
+                    help="UI and narration language; tr writes footage_tr.mp4 (default en)")
+    ap.add_argument("--join", action="store_true",
+                    help="join the nine footage[_tr].mp4 of --lang into tutorials/<lang>_all.mp4 and exit")
     ap.add_argument("--capture", choices=("auto", "screen", "grab"), default="auto",
                     help="screen: ffmpeg gdigrab of the secondary monitor; grab: Qt renders the frames offscreen "
                          "(no monitor needed); auto: screen when ffmpeg can read it, else grab")
@@ -1002,17 +1135,36 @@ def main(argv=None) -> int:
     ap.add_argument("--facts-json", type=Path, default=None, metavar="FILE",
                     help="dry run: also write the on-screen numbers and the spoken sentences of every scenario here")
     a = ap.parse_args(argv)
+    set_lang(a.lang)
     found = scenarios()
     if a.list:
         print("\n".join(found))
         return 0
+    if a.join:
+        if shutil.which("ffmpeg") is None:
+            ap.error("ffmpeg not found")
+        try:
+            out = join(a.lang)
+        except FileNotFoundError as e:
+            ap.error(str(e))
+        print(f"{out} ({ffprobe_duration(out):.1f} s)")
+        return 0
+    if a.tempo <= 0.5 or a.tempo > 2.0:
+        ap.error("--tempo must be in (0.5, 2.0]")
     chosen = list(found) if a.all else a.scenario
     if not chosen:
         ap.error("give --all or --scenario NN_KEY")
     for name in chosen:
         if name not in found:
             ap.error(f"unknown scenario {name!r}; known: {', '.join(found)}")
-    voice = Voice(a.voice_id, a.model)
+    try:
+        check_narration([key_of(n) for n in chosen], a.lang)
+    except RuntimeError as e:
+        ap.error(str(e))
+    voice_id = a.voice_id or os.environ.get(VOICE_ENV, "")
+    if not a.dry_run and not voice_id:
+        ap.error(f"no voice id: pass --voice-id or set {VOICE_ENV} (the id is not stored in the repo)")
+    voice = Voice(voice_id, a.model, tempo=a.tempo)
     mode, geometry = "grab", None
     if a.dry_run or a.capture == "grab":
         os.environ["QT_QPA_PLATFORM"] = "offscreen"   # before any QApplication exists: nothing reaches a monitor
@@ -1023,7 +1175,7 @@ def main(argv=None) -> int:
             from PySide6.QtCore import QRect
             geometry = QRect(0, 0, 1920, 1080)
         else:
-            os.environ["DOE_LANG"] = "en"
+            os.environ["DOE_LANG"] = LANG
             from doe_gui.app import make_app
             make_app()
             geometry = secondary_geometry(a.screen)

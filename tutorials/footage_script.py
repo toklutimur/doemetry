@@ -343,3 +343,336 @@ EXPLAINER: dict[str, list[str]] = {
         "Bake it once more to confirm it, and enjoy.",
     ],
 }
+
+
+# ------------------------------------------------------------------------------------------------ Turkish
+# The Turkish narration (``record_footage.py --lang tr``). Same keys, phases and sentence counts as ``NARRATION`` /
+# ``EXPLAINER`` (``tests/test_record_footage.py`` enforces it), so every sentence stays aligned with its on-screen step.
+# The text is read by a cloned voice, so it is written for the ear: every number as Turkish words (a decimal is read
+# digit by digit: "sıfır virgül dokuz dokuz altı"), no digits or symbols, no unit abbreviations, and foreign names as
+# they are pronounced ("Boks-Benken", "Plaket-Börmen", "Monte Karlo", "de-optimal"). The only Latin letter left
+# is "R" of "R kare" and the product name "Doemetry" (``tests/test_record_footage.py`` keeps that allow-list short).
+# Button, page and menu names are the Turkish UI wording of ``doe_gui`` (the source language of the app).
+
+NARRATION_TR: dict[str, dict[str, list[str]]] = {
+    "tablet": {
+        "intro": [
+            "Doemetry uygulamasına hoş geldiniz. Bu ilk eğitimde mutfak masasından basit bir soru soruyoruz: köpüren bir tablet hangi koşullarda en hızlı çözünür?",
+            "Küçük bir not: bu videodaki bütün sayılar sentetiktir. Eğitim için üretildiler, gerçek ölçümler değiller.",
+        ],
+        "objective": [
+            "Yeni bir tasarım başlatıyoruz. Yalnızca birkaç faktörü ve etkileşimini anlamak istediğimiz için amaç olarak sistem karakterizasyonunu seçiyoruz.",
+        ],
+        "responses": [
+            "Yanıt, çözünme süresi: son köpürme bitene kadar kronometreyle saniye cinsinden ölçülüyor. Bunun olabildiğince küçük olmasını istiyoruz, bu yüzden amaç Minimize; hedef otuz saniye, üst sınır yüz yirmi saniye.",
+        ],
+        "factors": [
+            "Şimdi faktörler. Su sıcaklığı on ile elli santigrat derece arasında, su hacmi de yüz ile üç yüz mililitre arasında değişiyor.",
+            "Karıştırma, hayır ve evet olmak üzere iki seviyeli nitel bir faktör.",
+        ],
+        "design": [
+            "Sihirbaz aday tasarımları karşılaştırıyor. Biz tam faktöriyeli seçiyoruz: sekiz köşe kombinasyonunun hepsi, bir de ölçümün ne kadar tekrarlanabilir olduğunu gösteren üç merkez noktası.",
+            "Böylece rastgele sırada on bir deney oluyor. Sihirbazı bitiriyoruz ve çalışma tablosu açılıyor.",
+        ],
+        "data": [
+            "Şimdi her deneyin sonucunu çalışma tablosuna giriyoruz, her satıra bir çözünme süresi.",
+        ],
+        "fit": [
+            "Analiz sayfasında modeli uyduruyoruz. Doemetry yalnızca önemli terimleri tutuyor.",
+            "Sıcaklık, hacim, karıştırma ve sıcaklıkla karıştırmanın etkileşimi kalıyor. R kare yaklaşık sıfır virgül dokuz dokuz altı; yani model veriyi çok iyi açıklıyor.",
+        ],
+        "optimum": [
+            "Optimizasyon sayfasında en iyi ayarları istiyoruz.",
+            "Optimum elli santigrat derece, üç yüz mililitre ve karıştırarak: tablet yaklaşık kırk iki saniyede çözünüyor.",
+        ],
+        "outro": [
+            "Gerçek bir deneyde şimdi bu ayarlarda bir doğrulama deneyi yapardınız. Bütün döngü bu: soru, tasarım, veri, model, optimum.",
+        ],
+    },
+    "helicopter_screening": {
+        "intro": [
+            "Bu eğitimde bir kâğıt helikopterin faktörlerini eliyoruz: hangi tasarım özellikleri uçuş süresini gerçekten değiştiriyor?",
+            "Gösterilen bütün sayılar sentetiktir, eğitim için üretildi.",
+        ],
+        "objective": [
+            "İlk amaç tarama, bu yüzden sihirbazda tarama amacını seçiyoruz.",
+        ],
+        "responses": [
+            "Yanıt, saniye cinsinden uçuş süresi. Uzun olması iyi, bu yüzden maksimize ediyoruz: alt sınır bir virgül beş saniye, hedef üç saniye.",
+        ],
+        "factors": [
+            "Beş faktör var: kanat uzunluğu, gövde uzunluğu ve gövde genişliği; bir de iki nitel faktör, kâğıt ağırlığı ve ataş.",
+        ],
+        "design": [
+            "Beş faktörün bütün kombinasyonları otuz iki helikopter isterdi. Yarım kesir yalnızca on altı helikopter istiyor ve yine de bütün ana etkileri ayırıyor.",
+            "Kesirli faktöriyeli seçiyor ve doğrusal modeli kullanıyoruz, çünkü etkileşimli modelde bilinmeyen sayısı deney sayısı kadar olurdu.",
+        ],
+        "data": [
+            "On altı uçuş süresini çalışma tablosuna giriyoruz.",
+        ],
+        "fit": [
+            "Modeli uyduruyoruz. Doemetry onu kendiliğinden inceltiyor: kanat uzunluğu, gövde uzunluğu, kâğıt ve ataş kalıyor, gövde genişliği çıkıyor.",
+            "R kare yaklaşık sıfır virgül dokuz yedi altı.",
+        ],
+        "optimum": [
+            "Optimizasyon sayfası da aynı yönü gösteriyor: en uzun kanat, en kısa gövde, hafif kâğıt ve ataşsız tasarım en uzun uçuşu veriyor, yaklaşık üç saniye. Bir sonraki eğitim bunu bir yanıt yüzeyiyle inceltiyor.",
+        ],
+        "outro": [
+            "Tarama, yalnızca on altı deneyle hangi faktörlerin önemli olduğunu söyledi.",
+        ],
+    },
+    "helicopter_ccd": {
+        "intro": [
+            "Bu eğitim helikopter hikâyesinin devamı. Tarama, uzun kanatların daha iyi olduğunu söyledi, ama çok uzun kanatlar çırpınıyor. Peki tatlı nokta nerede?",
+            "Veri sentetiktir, bu eğitim için üretildi.",
+        ],
+        "objective": [
+            "Optimum bulmak için eğriliğe ihtiyacımız var, bu yüzden yanıt yüzeyi yöntemi de denen optimizasyonu seçiyoruz.",
+        ],
+        "responses": [
+            "Yanıt yine uçuş süresi. Maksimize ediyoruz: iki virgül beş saniyeden, hedef olan üç virgül iki saniyeye kadar.",
+        ],
+        "factors": [
+            "Yalnızca iki önemli faktör kalıyor: sekiz ile on iki santimetre arasında kanat uzunluğu, dört ile sekiz arasında gövde uzunluğu.",
+        ],
+        "design": [
+            "İki faktörde sihirbaz yüzey merkezli tasarımı öneriyor. Biz bunun yerine alternatif gruptan dairesel merkezi kompozit tasarımı seçiyor ve dört merkez noktası kullanıyoruz.",
+            "Eksenel noktaları döndürülebilir; bu da on iki helikopter ediyor.",
+        ],
+        "data": [
+            "Ölçülen on iki uçuş süresini çalışma tablosuna yazıyoruz.",
+        ],
+        "fit": [
+            "Kuadratik model, R kare yaklaşık sıfır virgül dokuz sekiz dokuz ile uyuyor. Kare terimleri beklediğimiz eğriliği yakalıyor.",
+        ],
+        "optimum": [
+            "Optimum, yaklaşık on bir virgül iki santimetre kanat ve beş virgül dört gövde; uçuş süresi yaklaşık iki virgül dokuz altı saniye.",
+            "Kontur grafiği bu noktanın çevresindeki sırtı gösteriyor.",
+        ],
+        "outro": [
+            "Sonraki adım, tam bu ölçülerde bir doğrulama uçuşu olurdu.",
+        ],
+    },
+    "catapult": {
+        "intro": [
+            "Bugün bir hedefi vurmak istiyoruz: bir mancınıkla topu tam iki yüz elli santimetre öteye düşürmek ve atışları tekrarlanabilir yapmak.",
+            "Bu videodaki veri sentetiktir.",
+        ],
+        "objective": [
+            "Mesafeyi tahmin eden bir modele ihtiyacımız olduğu için optimizasyonu seçiyoruz.",
+        ],
+        "responses": [
+            "Yanıt, santimetre cinsinden mesafe. Bu kez amaç maksimize ya da minimize değil, hedef: iki yüz elli; tolerans iki yüz otuz beşten iki yüz altmış beşe kadar.",
+        ],
+        "factors": [
+            "Faktörler: yüz ile yüz altmış derece arasında geri çekme açısı, bir ile dört arasında lastik deliği ve pim konumu.",
+        ],
+        "design": [
+            "Yüzey merkezli merkezi kompozit tasarımı kullanıyoruz. Faktör başına yalnızca üç seviyesi var, bu yüzden delik ve pim tam sayı kalıyor.",
+            "Üç merkez noktasıyla bu on yedi atış ediyor.",
+        ],
+        "data": [
+            "Ölçülen on yedi mesafeyi giriyoruz.",
+        ],
+        "fit": [
+            "Kuadratik model, R kare yaklaşık sıfır virgül dokuz dokuz yedi değerine ulaşıyor.",
+        ],
+        "optimum": [
+            "Optimizasyonda uygulamaya, açıyı elle ancak yaklaşık üç derece hassasiyetle ayarlayabildiğimizi de söylüyoruz. Bu, Monte Karlo analizini açıyor.",
+            "Optimum yaklaşık yüz otuz yedi derece, delik iki virgül yedi, pim iki virgül dört; sonuç iki yüz elli santimetre. Monte Karlo sonucuna göre açı üç derece içinde ayarlandığında hedefi ıskalama olasılığı yalnızca yaklaşık yüzde iki buçuk.",
+        ],
+        "outro": [
+            "Deliği ve pimi tam sayıya yuvarlayın, uygulamaya o noktayı tahmin ettirin, sonra bir doğrulama atışı yapın.",
+        ],
+    },
+    "popcorn": {
+        "intro": [
+            "Mikrodalgada patlamış mısır: en az patlamamış tane ve en az yanma istiyoruz. Bu iki hedef zıt yönlere çekiyor.",
+            "Sayılar sentetiktir, eğitim için üretildi.",
+        ],
+        "objective": [
+            "İki yanıtı dengelememiz gerektiği için optimizasyonu seçiyoruz.",
+        ],
+        "responses": [
+            "İlk yanıt, maksimize ettiğimiz patlayan tane yüzdesi. İkincisi, minimize ettiğimiz, sıfırdan ona kadar bir yanık puanı.",
+        ],
+        "factors": [
+            "Faktörler: yüz yirmi ile iki yüz kırk saniye arasında süre, yüzde altmış ile yüz arasında güç ve sıfır ile on beş mililitre arasında yağ.",
+        ],
+        "design": [
+            "Boks-Benken tasarımı uç köşe deneyleri istemez, bu da mikrodalgaya uygun. Üç merkez noktasıyla on beş parti ediyor.",
+        ],
+        "data": [
+            "Her parti için iki yanıtı da giriyoruz.",
+        ],
+        "fit": [
+            "Doemetry her yanıt için ayrı bir model uyduruyor. R kare, patlayan tane için yaklaşık sıfır virgül dokuz dokuz üç, yanık puanı için sıfır virgül dokuz dokuz sekiz.",
+        ],
+        "optimum": [
+            "Optimize edici iki hedefi istenebilirlikle birleştiriyor. Uzlaşma, yaklaşık yüz yetmiş yedi saniye, yüzde yetmiş sekiz güç ve on beş mililitre yağ.",
+            "Bu, yaklaşık yüzde seksen yedi patlayan tane ve yaklaşık bir virgül dokuz beş yanık puanı demek.",
+        ],
+        "outro": [
+            "Daha uzun süre daha çok tane patlatır ama daha çok da yakar: istenebilirlik en iyi uzlaşmayı bulur.",
+        ],
+    },
+    "cookies": {
+        "intro": [
+            "Bu ileri düzey eğitim: nitel bir faktörü ve deney bölgesinde bir kısıtı olan kurabiyeler.",
+            "Bütün veri sentetiktir.",
+        ],
+        "objective": [
+            "Optimizasyonu seçiyoruz.",
+        ],
+        "responses": [
+            "İki yanıt: hedefi sekiz santimetre olan kurabiye çapı ve maksimize ettiğimiz lezzet puanı.",
+        ],
+        "factors": [
+            "Yağın üç seviyesi var: tereyağı, margarin ve hindistan cevizi yağı. Sonra şeker, fırın sıcaklığı ve pişirme süresi.",
+            "Çok sıcak ve çok uzun kurabiyeleri yakar, bu yüzden bir kısıt ekliyoruz: sıfır virgül bir çarpı fırın sıcaklığı artı pişirme süresi, otuz ikiyi geçmemeli.",
+        ],
+        "design": [
+            "Bu kısıt klasik tasarımları eliyor, bu yüzden de-optimal bir tasarım kullanıyoruz. Üç seviyeli bir faktörü olan tam kuadratik modelin on sekiz parametresi var, bu yüzden yirmi altı deney istiyoruz, merkez noktası yok.",
+        ],
+        "data": [
+            "Yirmi altı tepsinin çapını ve lezzetini giriyoruz.",
+        ],
+        "fit": [
+            "İki model de iyi uyuyor: R kare çap için yaklaşık sıfır virgül dokuz altı dört, lezzet için sıfır virgül dokuz sekiz.",
+        ],
+        "optimum": [
+            "Optimize edici kısıta uyuyor. En iyi kurabiye tereyağı, yaklaşık yüz yirmi sekiz gram şeker, yüz yetmiş altı derece ve on iki dakika kullanıyor.",
+            "Çap sekiz santimetre, lezzet de sekiz.",
+        ],
+        "outro": [
+            "Kısıtlı, karma bir tasarım tek bir sihirbazda halloldu.",
+        ],
+    },
+    "cress": {
+        "intro": [
+            "Yedi aday faktörden hangisi tere çimlenmesini gerçekten etkiliyor? Hepsini yalnızca on iki kapta eliyoruz.",
+            "Veri sentetiktir, bu eğitim için üretildi.",
+        ],
+        "objective": [
+            "Amaç tarama.",
+        ],
+        "responses": [
+            "Yanıt, yetmiş iki saat sonraki çimlenme yüzdesi. Ne kadar çoksa o kadar iyi.",
+        ],
+        "factors": [
+            "Yedi faktör: günlük su, ışık, sıcaklık, yüzey, ön ıslatma süresi, tohum sayısı ve örtü. Bunlardan dördü nitel.",
+        ],
+        "design": [
+            "Sihirbaz on altı deneyli bir kesirli faktöriyel öneriyor, ama Plaket-Börmen tasarımı yalnızca on iki deney istiyor. Onu alternatif gruptan seçiyoruz, merkez noktası olmadan.",
+            "Yedi faktör ile sabit terim sekiz bilinmeyen eder, yani bu tasarım doygun: gürültüyü tahmin etmek için artık deney yok.",
+        ],
+        "data": [
+            "On iki çimlenme yüzdesini giriyoruz.",
+        ],
+        "fit": [
+            "Uydurmadan sonra Doemetry dört etkin faktörü tutuyor: su, sıcaklık, ıslatma ve örtü. Diğer üçü çıkıyor. R kare yaklaşık sıfır virgül dokuz dokuz.",
+        ],
+        "optimum": [
+            "Optimize edici, yalnızca önemli faktörleri kullanarak en yüksek çimlenme için ayarları gösteriyor.",
+        ],
+        "outro": [
+            "Yedi faktörü elemek için on iki kap yetti.",
+        ],
+    },
+    "turning": {
+        "intro": [
+            "Endüstriyel bir örnek: tornalamada yüzey pürüzlülüğü. İyi bir yüzey genellikle yavaş kesme demektir, ama verimlilik de istiyoruz.",
+            "Buradaki veri tamamen sentetiktir.",
+        ],
+        "objective": [
+            "Optimizasyonu seçiyoruz.",
+        ],
+        "responses": [
+            "İlk yanıt, minimize ettiğimiz yüzey pürüzlülüğü. İkincisi, talaş kaldırma hızı, hiç ölçülmüyor: bir formül, kesme hızı çarpı ilerleme çarpı kesme derinliği. Formülü tam burada yazıyoruz ve onu maksimize ediyoruz.",
+        ],
+        "factors": [
+            "Faktörler: dakikada yüz ile üç yüz metre arasında kesme hızı, sıfır virgül sıfır beş ile sıfır virgül iki beş arasında ilerleme ve yarım milimetreden bir buçuk milimetreye kesme derinliği.",
+        ],
+        "design": [
+            "Üç merkez noktalı bir Boks-Benken tasarımı on beş deney veriyor.",
+        ],
+        "data": [
+            "Çalışma tablosu kaldırma hızını formülden zaten hesaplıyor, biz yalnızca pürüzlülük değerlerini giriyoruz.",
+        ],
+        "fit": [
+            "Pürüzlülük modelinin R karesi yaklaşık sıfır virgül dokuz dokuz dokuz. Kaldırma hızı model istemiyor: tam olarak biliniyor.",
+        ],
+        "optimum": [
+            "Optimum, üç yüz kesme hızı, yaklaşık sıfır virgül sıfır dokuz dört ilerleme ve bir buçuk milimetre derinlik.",
+            "Pürüzlülük yaklaşık sıfır virgül yedi beş, kaldırma hızı ise formülden hesaplanıyor: yaklaşık kırk iki virgül beş.",
+        ],
+        "outro": [
+            "Kaldırma hızı yalnızca faktörlere bağlı olduğu için optimize edici, uydurulmuş bir model yerine formülü tam olarak hesaplıyor.",
+        ],
+    },
+    "cake": {
+        "intro": [
+            "Şimdi bunu Doemetry uygulamasında gerçekten yapalım, boş bir projeden başlayarak. Tasarım sihirbazını açıyoruz.",
+        ],
+        "objective": [
+            "En iyi ayarları istiyoruz, yani amaç optimizasyon.",
+        ],
+        "responses": [
+            "Önce ölçtüğümüz iki şey. Lezzet, bir ile on arasında bir panel puanı, yükseklik santimetre cinsinden. İkisinin de olabildiğince yüksek olmasını istiyoruz.",
+        ],
+        "factors": [
+            "Sonra dört düğme: yüz ile iki yüz gram arasında şeker, altmış ile yüz kırk gram arasında tereyağı, yüz altmış ile iki yüz derece arasında fırın sıcaklığı ve yirmi beş ile kırk beş dakika arasında pişirme süresi.",
+        ],
+        "design": [
+            "Sihirbaz, eğrileri ve etkileşimleri görebilen tasarımlar sunuyor. Biz yüzey merkezli merkezi kompozit tasarımı seçiyoruz, orta tarifi üç kez pişirerek.",
+            "Bu, rastgele sırada yirmi yedi pişirme ediyor.",
+        ],
+        "data": [
+            "Pişirdikten sonra her pastanın lezzet puanını ve yüksekliğini çalışma tablosuna yazıyoruz.",
+            "Her satır bir pasta, tasarımın verdiği rastgele sırayla pişirildi; böylece yavaş ısınan bir mutfak ya da yorulan bir tadıcı etki gibi görünemez.",
+            "Bazı pastalar yassı ya da kuru çıkıyor, bazıları yüksek ve yumuşak. Modelin öğreneceği tam da bu farklar.",
+            "Satırlardan üçü aynı orta tarif. Bu üç pastanın ne kadar farklı olduğu, tadımımızın ne kadar gürültülü olduğunu söyler.",
+            "Ve bir pasta, tepsiyi düşürmek gibi saçma bir nedenle bozulsaydı, o satırı basitçe dışarıda bırakırdık.",
+        ],
+        "fit": [
+            "Modeli uyduruyoruz. Doemetry yalnızca önemli terimleri tutuyor; birlikte çalışan iki çift de dahil: şeker ile fırın sıcaklığı, fırın sıcaklığı ile pişirme süresi.",
+            "R kare lezzet için yaklaşık sıfır virgül dokuz dokuz, yükseklik için sıfır virgül dokuz sekiz.",
+        ],
+        "optimum": [
+            "Son olarak iki hedefi dengeleyen tarifi istiyoruz. Doemetry yalnızca pişirdiğimiz yirmi yedi tarife değil, bütün bölgeye bakıyor.",
+            "Yaklaşık yüz kırk bir gram şeker, doksan üç gram tereyağı, yüz seksen sekiz derece ve fırında otuz altı dakika.",
+        ],
+        "outro": [
+            "Bunu not edelim.",
+        ],
+    },
+}
+
+EXPLAINER_TR: dict[str, list[str]] = {
+    "hook": [
+        "İşte basit ama şaşırtıcı derecede zor bir soru: en iyi kek tarifi nedir?",
+        "Bu videodaki her sayı sentetiktir, eğitim için uydurulmuştur, ama yöntem gerçek.",
+    ],
+    "ofat": [
+        "Çoğumuz her seferinde yalnızca bir şeyi dener. Her zamanki tarifimizle, serin bir fırınla başlar ve yalnızca şekeri değiştiririz. Daha çok şeker daha lezzetli, o yüzden en tatlı keki tutarız.",
+        "Sonra şekeri sabitleyip yalnızca fırın sıcaklığını değiştirir ve en iyisini seçeriz.",
+        "Kapsamlı görünüyor. Ama şimdi sisi kaldıralım. Şeker ve ısı birlikte çalışır: şeker sıcak fırında daha çabuk kızarır. Daha az şekerli ve daha sıcak fırınlı en lezzetli kek hiç denenmedi bile.",
+    ],
+    "factors": [
+        "Öyleyse sistemli olalım. Çevirebileceğimiz dört düğme var: şeker, tereyağı, fırın sıcaklığı ve pişirme süresi; her birinin ev mutfağı için makul bir aralığı var.",
+        "Bir de yargıladığımız iki şey var: lezzetin ne kadar iyi olduğu, bir tadım paneli tarafından birden ona puanlanıyor; ve ne kadar kabardığı, cetvelle ölçülüyor.",
+    ],
+    "design": [
+        "Her kombinasyonu denemek yüzlerce pişirme sürerdi. Tasarlanmış bir deney bunun yerine akıllı bir küme seçer: aralıkların köşeleri, her kenarın ortası ve orta tarifin birkaç kez tekrarı.",
+        "Bu yalnızca yirmi yedi kek.",
+    ],
+    "model": [
+        "Bu yirmi yedi sonuçtan bir model, lezzet ve yüksekliğin her düğmeye nasıl tepki verdiğini öğrenir; eğriler ve etkileşimler dahil.",
+        "Sis dağıldı. Bütün haritayı görebiliyoruz ve iki hedefin en iyi dengesi işaretli.",
+        "Yüksek bir kek de istediğimiz için, en lezzetli noktadan biraz uzakta duruyor: biraz daha az lezzet, biraz daha çok yükseklik ve yine de her seferinde bir şey denemekten daha lezzetli.",
+    ],
+    "card": [
+        "İşte tarif kartımız: lezzet ve yüksekliğin en iyi dengesi, tahmini lezzet yaklaşık yedi virgül yedi ve yükseklik yaklaşık altı virgül bir santimetre.",
+        "Doğrulamak için bir kez daha pişirin ve afiyet olsun.",
+    ],
+}

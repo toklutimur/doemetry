@@ -166,6 +166,18 @@ Literatürde çok çalışılmış bir problem (Box-Behnken tornalama/frezeleme 
 - **Sentetik veride beklenen:** R² ≈ 0,993 / 0,977. İki etkileşim ve dört kare terim kalır. Optimum ≈ 141 g şeker,
   93 g tereyağı, 188 °C, 35,7 dk → lezzet ≈ 7,7, yükseklik ≈ 6,1 cm.
 
+## Videoları kaydetmek (`record_footage.py`)
+
+- **Ses:** ses kimliği depoda tutulmaz: `--voice-id` verin ya da `ELEVENLABS_VOICE_ID` ortam değişkenini ayarlayın
+  (ayrıca `ELEVENLABS_API_KEY`; ffmpeg kurulu olmalı). `--dry-run` bunların hiçbirini istemez.
+- **Model ve hız:** varsayılan model `eleven_v4` (text-to-dialogue API, düz metin, stability 0,5, similarity 0,75);
+  `--model eleven_multilingual_v2` eski text-to-speech API'sini kullanır. Her cümle ffmpeg `atempo` ile hızlandırılır
+  (`--tempo`, varsayılan 1,12); hızlı dosya önbelleğe alınır, bütün zamanlama onun gerçek süresiyle yapılır.
+- **Dil:** `--lang en` (varsayılan) `<nn>_<key>/footage.mp4` yazar; `--lang tr` uygulamayı Türkçe arayüzle, Türkçe
+  anlatımla çalıştırır ve `<nn>_<key>/footage_tr.mp4` yazar.
+- **Tek video:** `python tutorials/record_footage.py --join --lang tr` dokuz `footage_tr.mp4` dosyasını (klasör sırasıyla)
+  `tutorials/tr_all.mp4` olarak birleştirir (`--lang en`: `en_all.mp4`); bir parça eksikse hata verir. Hepsi git'te yok sayılır.
+
 ## Kaynaklar
 
 - Kağıt helikopter: Box, "Teaching engineers experimental design with a paper helicopter" ve ders uyarlamaları:
@@ -343,6 +355,18 @@ A much studied problem (Box-Behnken turning/milling studies); the feed rate domi
   a recipe card (English). Every number in the graphics comes from this folder's data and the planted model.
 - **Expected on the synthetic data:** R2 about 0.993 / 0.977. Both interactions and the four square terms stay. Optimum
   about 141 g sugar, 93 g butter, 188 C, 35.7 min -> taste about 7.7, height about 6.1 cm.
+
+## Recording the videos (`record_footage.py`)
+
+- **Voice:** the voice id is never stored in the repo: pass `--voice-id` or set `ELEVENLABS_VOICE_ID` (plus
+  `ELEVENLABS_API_KEY`; ffmpeg must be installed). `--dry-run` needs none of them.
+- **Model and speed:** default model `eleven_v4` (text-to-dialogue API, plain text, stability 0.5, similarity 0.75);
+  `--model eleven_multilingual_v2` uses the older text-to-speech API. Every sentence is sped up with ffmpeg
+  `atempo` (`--tempo`, default 1.12) and the sped-up file is cached, so all timing uses its real length.
+- **Language:** `--lang en` (default) writes `<nn>_<key>/footage.mp4`; `--lang tr` runs the app in Turkish with the
+  Turkish narration and writes `<nn>_<key>/footage_tr.mp4`.
+- **One video:** `python tutorials/record_footage.py --join --lang tr` joins the nine `footage_tr.mp4` (folder order)
+  into `tutorials/tr_all.mp4` (`--lang en`: `en_all.mp4`); it fails if a segment is missing. All of these are git-ignored.
 
 ## Sources
 
