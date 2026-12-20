@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Fırat Tekmanlı
 """The tutorial recorder (``tutorials/record_footage.py``): the dry run drives every scenario through the real GUI and
-the on-screen numbers must be the ones ``tutorials/README.md`` promises. The GUI runs in a subprocess (the recorder
-forces the English UI, which must not leak into the other tests of this process). No ffmpeg, no network, no TTS."""
+the on-screen numbers must be the ones ``tutorials/README.md`` promises, in English and in Turkish (``--lang tr``).
+The GUI runs in a subprocess (the recorder forces the UI language, which must not leak into the other tests of this
+process). No ffmpeg, no network, no TTS."""
 
 from __future__ import annotations
 
@@ -37,15 +38,22 @@ def num(text: str) -> float:
     return float(text.replace("%", ""))
 
 
-@pytest.fixture(scope="module")
-def dry(tmp_path_factory):
-    """Every scenario driven through the GUI by ``python tutorials/record_footage.py --all --dry-run``."""
-    out = tmp_path_factory.mktemp("dry") / "facts.json"
+class Dry(dict):
+    """The facts of one dry run, ``lang`` is the ``--lang`` it ran with."""
+    lang = "en"
+
+
+@pytest.fixture(scope="module", params=rf.LANGS)
+def dry(request, tmp_path_factory):
+    """Every scenario driven through the GUI by ``python tutorials/record_footage.py --all --dry-run [--lang tr]``."""
+    out = tmp_path_factory.mktemp(f"dry_{request.param}") / "facts.json"
     env = dict(os.environ, QT_QPA_PLATFORM="offscreen")
-    r = subprocess.run([sys.executable, str(TUT / "record_footage.py"), "--all", "--dry-run", "--facts-json", str(out)],
-                       capture_output=True, text=True, env=env, cwd=ROOT, timeout=1500)
+    r = subprocess.run([sys.executable, str(TUT / "record_footage.py"), "--all", "--dry-run", "--lang", request.param,
+                        "--facts-json", str(out)], capture_output=True, text=True, env=env, cwd=ROOT, timeout=1500)
     assert r.returncode == 0, r.stderr[-3000:]
-    return json.loads(out.read_text(encoding="utf-8"))
+    facts = Dry(json.loads(out.read_text(encoding="utf-8")))
+    facts.lang = request.param
+    return facts
 
 
 # ------------------------------------------------------------------------- known results from the README
@@ -61,6 +69,7 @@ def test_worksheet_gets_exactly_the_data_csv_rows(dry):
         assert f["unmatched_rows"] == 0 and f["unmatched_data"] == 0 and f["design_matches"] is True, name
         assert f["same_run_order"] is True, name   # even the random run order is design.csv's (seed from design.json)
         assert f["refine_checked"] is True, name   # the README numbers assume "Thin the model"
+        assert f["ui_lang"] == dry.lang, name      # the app itself ran in the language of --lang
 
 
 def r2(facts, i=0):
@@ -134,7 +143,8 @@ def test_turning(dry):
     assert num(f["best"]["Feed"][0]) == pytest.approx(0.094, abs=0.001)
     assert num(f["best"]["DepthOfCut"][0]) == pytest.approx(1.5, abs=0.01)
     assert num(f["pred"]["Ra"][0]) == pytest.approx(0.75, abs=0.01)
-    removal = f["pred"]["RemovalRate (from formula)"]   # the formula label proves it was not a fitted prediction
+    label = "RemovalRate (from formula)" if dry.lang == "en" else "RemovalRate (formülden)"
+    removal = f["pred"][label]   # the formula label proves it was not a fitted prediction
     assert num(removal[0]) == pytest.approx(300 * num(f["best"]["Feed"][0]) * 1.5, abs=0.05) == pytest.approx(42.5, abs=0.1)
 
 
@@ -153,20 +163,26 @@ def test_cake_explainer_dry_run_renders_every_scene_and_the_card_shows_the_apps_
     assert [k for k, _ in ex["scenes"]] == [k for k in rf.script.EXPLAINER_ORDER if k != "app"]
     assert ex["frame_bytes"] == [1920 * 1080 * 4]
     assert ex["rendered"] == sum(-(-frames // 10) for _, frames in ex["scenes"])   # every 10th frame of each scene
-    assert ex["sentences"] == [s for k in rf.script.EXPLAINER_ORDER if k != "app" for s in rf.script.EXPLAINER[k]]
+    table = rf.explainer_table(dry.lang)
+    assert ex["sentences"] == [s for k in rf.script.EXPLAINER_ORDER if k != "app" for s in table[k]]
     best = dry["09_cake"]["facts"]["best"]   # what the app itself shows at the end of its part
+    en = dry.lang == "en"
+    comma = (lambda v: v) if en else (lambda v: v.replace(".", ","))   # Turkish prints a decimal comma
+    minutes = "min" if en else "dk"
     for name, unit in (("Sugar", "g"), ("Butter", "g"), ("OvenTemp", "°C")):
         assert f"{round(num(best[name][0]))} {unit}" in ex["card"], name
-    assert f"{num(best['BakeTime'][0]):.1f} min" in ex["card"]
+    assert comma(f"{num(best['BakeTime'][0]):.1f}") + f" {minutes}" in ex["card"]
     pred = dry["09_cake"]["facts"]["pred"]
-    assert f"Predicted taste {num(pred['Taste'][0]):.1f} / 10" in ex["card"]
-    assert f"Predicted height {num(pred['Height'][0]):.1f} cm" in ex["card"]
+    taste, height = comma(f"{num(pred['Taste'][0]):.1f}"), comma(f"{num(pred['Height'][0]):.1f}")
+    assert (f"Predicted taste {taste} / 10" if en else f"Tahmini lezzet {taste} / 10") in ex["card"]
+    assert (f"Predicted height {height} cm" if en else f"Tahmini yükseklik {height} cm") in ex["card"]
 
 
 def test_narration_is_what_the_dry_run_speaks(dry):
-    """The same step list, in the phase order, speaks exactly the sentences of ``NARRATION``."""
+    """The same step list, in the phase order, speaks exactly the sentences of ``NARRATION`` (``NARRATION_TR``)."""
+    table = rf.narration_table(dry.lang)
     for name, d in dry.items():
-        spoken = [s for ph in rf.PHASES for s in rf.NARRATION[rf.key_of(name)][ph]]
+        spoken = [s for ph in rf.PHASES for s in table[rf.key_of(name)][ph]]
         assert d["phases"] == list(rf.PHASES) and d["sentences"] == spoken, name
 
 
@@ -188,9 +204,86 @@ def test_every_scenario_has_narration():
         assert spoken.count("synthetic") == 1, key   # ... and once
 
 
+def turkish_sentences() -> list[str]:
+    return ([s for ph in rf.script.NARRATION_TR.values() for sents in ph.values() for s in sents]
+            + [s for sents in rf.script.EXPLAINER_TR.values() for s in sents])
+
+
+# Latin-letter words a Turkish voice may meet: the product name, the "R" of "R kare" (read "re kare") and the ordinary
+# Turkish word "o" ("that"). Everything else a TTS voice would spell out or mis-read (abbreviations, symbols, digits, units) is rejected below.
+TURKISH_LATIN_ALLOWED = {"Doemetry", "R", "o"}
+SPELLED_OUT = {"cm", "mm", "ml", "mL", "kg", "dk", "sn", "min", "rpm", "ra", "Ra", "CCD", "CCF", "CCC", "MLR", "PLS",
+               "RSM", "DoE", "OFAT", "TTS", "Carlo", "Box", "Behnken", "Plackett", "Burman"}
+
+
+def test_turkish_narration_has_the_structure_of_the_english():
+    en, tr = rf.NARRATION, rf.script.NARRATION_TR
+    assert list(tr) == list(en)
+    for key in en:
+        assert list(tr[key]) == list(rf.PHASES) == list(en[key]), key
+        for ph in rf.PHASES:   # one Turkish sentence per English one: each stays on its on-screen step
+            assert len(tr[key][ph]) == len(en[key][ph]), (key, ph)
+            assert all(s.strip() and len(s) <= 500 for s in tr[key][ph]), (key, ph)
+    assert list(rf.script.EXPLAINER_TR) == list(rf.script.EXPLAINER)
+    for k, sents in rf.script.EXPLAINER.items():
+        assert len(rf.script.EXPLAINER_TR[k]) == len(sents), k
+
+
+def test_turkish_narration_says_synthetic_early_and_once():
+    tr = rf.script.NARRATION_TR
+    for key, phases in tr.items():
+        spoken = " ".join(x for sents in phases.values() for x in sents).lower()
+        early = " ".join(phases["intro"]).lower()
+        if key == "cake":   # the explainer's hook comes first
+            spoken += " " + " ".join(s for sents in rf.script.EXPLAINER_TR.values() for s in sents).lower()
+            early = " ".join(rf.script.EXPLAINER_TR["hook"]).lower()
+        assert "sentetik" in early, key
+        assert spoken.count("sentetik") == 1, key
+
+
+def test_turkish_narration_is_written_for_the_ear():
+    """No digit, symbol, ellipsis, audio tag or abbreviation a TTS voice would spell out or mis-read."""
+    for text in turkish_sentences():
+        assert not re.search(r"\d", text), text
+        assert not re.search(r"[%°²×/=+<>≤≥≈µ…\[\]()_*#@&]|\.\.", text), text
+        for word in (w for w in re.findall(r"[^\W\d_]+", text) if w.isascii()):   # whole words in plain Latin letters
+            assert word not in SPELLED_OUT, (word, text)
+            if len(word) == 1 or any(ch.isupper() for ch in word[1:]):   # a letter by itself or an acronym
+                assert word in TURKISH_LATIN_ALLOWED, (word, text)
+        for m in re.finditer(r"\bR\b", text):   # the one allowed letter is only ever "R kare" (or "R karesi")
+            assert text[m.end():].startswith(" kare"), text
+        assert text == text.strip() and text.endswith((".", "?", "!")), text
+
+
+def test_turkish_narration_names_the_ui_as_the_turkish_ui_calls_it():
+    """The buttons, pages and goals the narration names are the strings of the Turkish source language of the app."""
+    ui = (ROOT / "doe_gui" / "texts.py").read_text(encoding="utf-8") + "\n".join(
+        p.read_text(encoding="utf-8") for p in (ROOT / "doe_gui" / "pages").glob("*.py"))
+    for term in ("Minimize", "Maksimize", "Hedef", "Analiz", "Optimizasyon", "Çalışma Tablosu", "Tarama",
+                 "Sistem karakterizasyonu", "Tam faktöriyel", "Kesirli faktöriyel", "Alternatif"):
+        assert term in ui, term
+    spoken = " ".join(turkish_sentences())
+    for term in ("Minimize", "Analiz sayfasında", "Optimizasyon sayfasında", "çalışma tablosu", "sistem karakterizasyonu",
+                 "tam faktöriyel", "alternatif grup"):
+        assert term in spoken, term
+
+
+def test_spoken_turkish_numbers_match_the_scenario_numbers():
+    """The few facts that are numbers in the Turkish text are the README ones (spot checks, spoken as words)."""
+    tr = rf.script.NARRATION_TR
+    assert "sıfır virgül dokuz dokuz altı" in " ".join(tr["tablet"]["fit"])     # R2 0.996
+    assert "yaklaşık kırk iki saniyede" in " ".join(tr["tablet"]["optimum"])   # 41.7 s
+    assert "sıfır virgül dokuz sekiz dokuz" in " ".join(tr["helicopter_ccd"]["fit"])
+    assert "iki yüz otuz beşten iki yüz altmış beşe" in " ".join(tr["catapult"]["responses"])
+    assert "yüz kırk bir gram şeker, doksan üç gram tereyağı, yüz seksen sekiz derece" in " ".join(tr["cake"]["optimum"])
+    assert "yedi virgül yedi" in " ".join(rf.script.EXPLAINER_TR["card"])
+    assert "altı virgül bir santimetre" in " ".join(rf.script.EXPLAINER_TR["card"])
+
+
 def test_narration_and_scripts_pass_the_forbidden_names_guard():
     text = "\n".join([s for ph in rf.NARRATION.values() for sents in ph.values() for s in sents]
-                     + [s for sents in rf.script.EXPLAINER.values() for s in sents])
+                     + [s for sents in rf.script.EXPLAINER.values() for s in sents]
+                     + turkish_sentences())
     assert names_guard.hits_in_text(text, names_guard.FORBIDDEN_SHA256) == []
     for p in SOURCES:
         assert names_guard.hits_in_text(p.read_text(encoding="utf-8"), names_guard.FORBIDDEN_SHA256) == [], p.name
@@ -293,15 +386,12 @@ def test_missing_voice_id_and_key_fail_clearly_without_printing_them(tmp_path, m
 
 # ------------------------------------------------------------------------- language and join
 
-def test_lang_tr_names_and_fails_cleanly_while_the_turkish_text_is_missing():
+def test_lang_tr_names_and_fails_cleanly_when_the_turkish_text_is_missing(monkeypatch):
     assert rf.footage_name("en") == "footage.mp4" and rf.footage_name("tr") == "footage_tr.mp4"
     assert rf.joined_path("tr") == TUT / "tr_all.mp4" and rf.joined_path("en") == TUT / "en_all.mp4"
-    if getattr(rf.script, "NARRATION_TR", None):
-        pytest.skip("the Turkish narration exists: the missing-text path is not reachable")
-    env = dict(os.environ, QT_QPA_PLATFORM="offscreen")
-    r = subprocess.run([sys.executable, str(TUT / "record_footage.py"), "--scenario", "01_tablet", "--dry-run", "--lang", "tr"],
-                       capture_output=True, text=True, env=env, cwd=ROOT, timeout=300)
-    assert r.returncode != 0 and "Turkish narration missing for tablet" in r.stderr and "Traceback" not in r.stderr
+    monkeypatch.setattr(rf.script, "NARRATION_TR", {})
+    with pytest.raises(RuntimeError, match="Turkish narration missing for tablet"):
+        rf.check_narration(["tablet"], "tr")
 
 
 def test_lang_picks_the_ui_and_the_narration_table(monkeypatch):

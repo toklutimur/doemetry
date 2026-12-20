@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -247,6 +248,105 @@ def test_explainer_scenes_are_the_script_order():
 def test_cli_dry_run():
     env = dict(os.environ, QT_QPA_PLATFORM="offscreen")
     p = subprocess.run([sys.executable, str(TUT / "motion_graphics.py"), "--dry-run", "--stride", "90"],
+                       capture_output=True, text=True, env=env, cwd=ROOT, timeout=600)
+    assert p.returncode == 0, p.stderr[-2000:]
+    assert "dry run ok" in p.stdout and "card: 2 sentences" in p.stdout
+
+
+# ------------------------------------------------------------------------- Turkish (``--lang tr``)
+
+@pytest.fixture(scope="module")
+def mg_tr():
+    """A second copy of the module in Turkish: the English one above keeps its language."""
+    mod = _load("motion_graphics_turkish_under_test", TUT / "motion_graphics.py")
+    mod.set_lang("tr")
+    return mod
+
+
+@pytest.fixture(scope="module")
+def tr_scenes(mg_tr):
+    return {s.key: s for s in mg_tr.timeline(mg_tr.scene_keys(), mg_tr.estimate_duration, last_hold=mg_tr.END_HOLD)}
+
+
+@pytest.fixture(scope="module")
+def r_tr(mg_tr):
+    return mg_tr.Renderer(mg_tr.load_facts())
+
+
+def test_turkish_scenes_speak_the_turkish_explainer(mg_tr, tr_scenes):
+    assert mg.LANG == "en" and mg_tr.LANG == "tr"
+    for k, sc in tr_scenes.items():
+        assert sc.sentences == mg_tr.script.EXPLAINER_TR[k] != mg_tr.script.EXPLAINER[k], k
+    assert [s.key for s in tr_scenes.values()] == mg.scene_keys()
+    with pytest.raises(ValueError):
+        mg_tr.set_lang("de")
+
+
+def test_turkish_card_shows_the_cli_optimum_which_is_the_readme_optimum(mg_tr, r_tr, tr_scenes, facts):
+    log = []
+    sc = tr_scenes["card"]
+    r_tr.frame(sc, sc.duration - 1 / mg_tr.FPS, log)
+    shown = texts(log)
+    want = tt.readme_cake_numbers()
+    comma = lambda v: v.replace(".", ",")   # noqa: E731  (Turkish decimal comma)
+    for name, unit in (("Sugar", "g"), ("Butter", "g"), ("OvenTemp", "°C"), ("BakeTime", "dk")):
+        assert f"{mg_tr.fmt_x(name, facts.best_x[name])} {unit}" in shown, name
+        assert float(mg_tr.fmt_x(name, facts.best_x[name]).replace(",", ".")) == want[name], name
+    taste, height = comma(f"{want['Taste']:.1f}"), comma(f"{want['Height']:.1f}")
+    assert f"Tahmini lezzet {taste} / 10" in shown
+    assert f"Tahmini yükseklik {height} cm" in shown
+    assert {"Şeker", "Tereyağı", "Fırın", "Pişirme"} <= set(shown)
+    assert "En iyi kek tarifi" in shown and "Best cake recipe" not in shown
+
+
+def test_turkish_numbers_drawn_come_from_the_data_with_a_decimal_comma(mg_tr, r_tr, tr_scenes, facts):
+    log = []
+    r_tr.frame(tr_scenes["factors"], tr_scenes["factors"].speech_end, log)
+    assert {"100 – 200 g", "60 – 140 g", "160 – 200 °C", "25 – 45 dk"} <= set(texts(log))
+    log = []
+    r_tr.frame(tr_scenes["design"], tr_scenes["design"].speech_end, log)
+    assert f"{len(facts.rows)} pişirme" in texts(log) and "5 ayarın her kombinasyonu: 625 pişirme" in texts(log)
+    log = []
+    sc = tr_scenes["model"]
+    r_tr.frame(sc, sc.speech_end, log)
+    best = f"lezzet {mg_tr.num(facts.best_y['Taste'])} · yükseklik {mg_tr.num(facts.best_y['Height'])} cm"
+    assert best in texts(log) and "," in best and "." not in best
+    assert "en lezzetli" in texts(log)
+    assert mg.num(7.74) == "7.7" and mg_tr.num(7.74) == "7,7" and mg_tr.num(35.66) == "35,7"   # one rule per language
+
+
+def test_turkish_every_text_fits_and_main_labels_are_at_least_36_px(r_tr, tr_scenes):
+    for sc in tr_scenes.values():
+        for frac in (0.3, 0.6, 0.95):
+            log = []
+            r_tr.frame(sc, frac * sc.duration, log)
+            for e in (e for e in log if "text" in e):
+                assert e["fits"], (sc.key, e["text"])
+                assert e["px"] >= (36 if e["main"] else 26), (sc.key, e["text"], e["px"])
+
+
+def test_every_english_text_has_a_turkish_one_and_nothing_is_a_number(mg_tr):
+    assert mg.TEXT["en"].keys() == mg.TEXT["tr"].keys()
+    assert mg.LABELS["en"].keys() == mg.LABELS["tr"].keys()
+    for lang in mg.LANGS:   # the texts hold placeholders, never a number: every figure comes from the scenario
+        for key, text in mg.TEXT[lang].items():
+            assert not re.search(r"\d", text), (lang, key, text)
+    for lang in mg.LANGS:
+        for name, (label, unit) in mg.LABELS[lang].items():
+            assert label and unit and not re.search(r"\d", label + unit), (lang, name)
+
+
+def test_spoken_turkish_card_numbers_match_the_drawn_ones(facts, mg_tr):
+    words = "sıfır bir iki üç dört beş altı yedi sekiz dokuz".split()
+    spoken = " ".join(mg_tr.script.EXPLAINER_TR["card"])
+    for resp, unit in (("Taste", "yaklaşık"), ("Height", "yaklaşık")):
+        a, b = f"{facts.best_y[resp]:.1f}".split(".")
+        assert f"{unit} {words[int(a)]} virgül {words[int(b)]}" in spoken, resp
+
+
+def test_turkish_cli_dry_run():
+    env = dict(os.environ, QT_QPA_PLATFORM="offscreen")
+    p = subprocess.run([sys.executable, str(TUT / "motion_graphics.py"), "--dry-run", "--lang", "tr", "--stride", "90"],
                        capture_output=True, text=True, env=env, cwd=ROOT, timeout=600)
     assert p.returncode == 0, p.stderr[-2000:]
     assert "dry run ok" in p.stdout and "card: 2 sentences" in p.stdout
