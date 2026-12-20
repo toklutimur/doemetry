@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Fırat Tekmanlı
 """A chart title's statistic suffix is never shortened (2.2.0 review: the observed-predicted card on the
 Analysis grid at 1400x900 read 'Observed vs predicted: R……= 0.998, N = 17)', the R2 cut in the middle)."""
 
