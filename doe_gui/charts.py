@@ -331,17 +331,25 @@ def _chars(fig: Figure, pt: float = 6.8) -> int:
     return max(20, int(fig.get_figwidth() * 72 / pt) - 2)
 
 
-def _title(ax, fig: Figure, template: str, label: str) -> None:
+def _title(ax, fig: Figure, template: str, label: str, keep: str = "") -> None:
     """``template`` with ``{}`` replaced by ``label``, shortened (middle) so it fits one line:
     first by a character estimate, then by the measured width (a wrapped title took the axes'
-    height in a low pane, QA3 D6)."""
+    height in a low pane, QA3 D6).
+
+    ``keep`` is a suffix that is never shortened (a statistic such as '(R2 = 0.998, N = 17)'):
+    only the text before it is middle-shortened, as one string, so a narrow chart keeps the
+    start of the chart name, the end of the label and the whole statistic. Before, the last
+    resort elided the whole title and cut through the statistic ('R……= 0.998')."""
+    if keep:
+        _title_keep(ax, fig, template.format(short(label)), keep)
+        return
     n = max(10, _chars(fig) - (len(template) - 2))
     ax.set_title(template.format(short(label, n)))
     try:
         renderer = fig.canvas.get_renderer()
     except AttributeError:
         return
-    room = 0.8 * fig.get_figwidth() * fig.dpi   # centred over the axes, which the y label shifts right
+    room = _title_room(fig)
     while n > 5 and ax.title.get_window_extent(renderer).width > room:
         n -= 3
         ax.set_title(template.format(short(label, n)))
@@ -350,6 +358,39 @@ def _title(ax, fig: Figure, template: str, label: str) -> None:
     while k > 12 and ax.title.get_window_extent(renderer).width > room:   # the fixed part is too long
         k -= 3
         ax.set_title(short(text, k))
+
+
+def _title_room(fig: Figure) -> float:
+    """Width a title may take: centred over the axes, which the y label shifts right."""
+    return 0.8 * fig.get_figwidth() * fig.dpi
+
+
+def _title_keep(ax, fig: Figure, lead: str, keep: str) -> None:
+    """``lead + keep`` on one line; only ``lead`` is shortened (see ``_title``)."""
+    n = max(12, _chars(fig) - len(keep))   # the character estimate, then the measured width
+    ax.set_title(short(lead, n) + keep)
+    try:
+        renderer = fig.canvas.get_renderer()
+    except AttributeError:
+        return
+    room = _title_room(fig)
+    if ax.title.get_window_extent(renderer).width > room:
+        n = min(n, len(lead))
+        while n > 3 and ax.title.get_window_extent(renderer).width > room:
+            n -= 1
+            ax.set_title(short(lead, n) + keep)
+        text = ax.get_title()
+        k = len(text)
+        while k > 12 and ax.title.get_window_extent(renderer).width > room:   # not even the statistic fits
+            k -= 3
+            ax.set_title(short(text, k))
+    else:   # the estimate was too cautious: give the lead back what fits
+        while n < len(lead):
+            ax.set_title(short(lead, n + 1) + keep)
+            if ax.title.get_window_extent(renderer).width > room:
+                ax.set_title(short(lead, n) + keep)
+                break
+            n += 1
 
 
 def term_tick(term: str, abbreviations: dict | None = None, limit: int = 0) -> str:
@@ -503,7 +544,7 @@ def observed_vs_predicted(fig: Figure, fr, label: str) -> None:
     s = fr.model.summary
     r2 = s["R2"]
     r2_text = f"{r2:.3f}" if r2 is not None and np.isfinite(r2) else NO_VALUE   # undefined for a constant response
-    _title(ax, fig, tr("Gözlenen - tahmin: {}") + f"  (R2 = {r2_text}, N = {s['n']})", label)
+    _title(ax, fig, tr("Gözlenen - tahmin: {}"), label, keep=f"  (R2 = {r2_text}, N = {s['n']})")
     ax.legend(loc="upper left", fontsize=8)
 
 
