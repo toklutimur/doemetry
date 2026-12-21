@@ -720,7 +720,7 @@ class _Keep(dict):
 def schedule_callouts(run, step: "Step", phase_start: float, durs: list[float], timing: "Timing") -> list[Callout]:
     """Register the phase's callouts with their moments (the spoken word, from the real sentence durations)."""
     out = []
-    if run.key != script.EXPLAINER_KEY:   # only the general-audience video carries callouts
+    if getattr(run, "key", None) != script.EXPLAINER_KEY:   # only the general-audience video carries callouts
         return out
     for c in cues.APP_CUES.get(step.phase, []):
         if c.sent >= len(step.sentences):
