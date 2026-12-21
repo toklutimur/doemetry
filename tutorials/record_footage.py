@@ -701,7 +701,9 @@ def resolve_target(run, key: str) -> Target:
                 got = _cells(t, [row_of(run, pick)], [col(last)])
                 # a row scrolled out of the sheet's viewport: point at the whole column instead
                 return got if got.rects else _cells(t, range(len(ws.rows)), [col(last)])
-            centre = [row_of(run, d) for d in run.data if d.get("run_type") == "centre"]
+            # every centre run of the sheet: the centre records share their factor values, so matching them one by
+            # one (``row_of``) would land all three on the first centre row
+            centre = [r for r, row in enumerate(ws.rows) if str(row.get("run_type", "")) == "centre"]
             if key == "ws_centre_rows":
                 return _cells(t, centre, [col(x["name"]) for x in run.design["factors"]])
             if key == "ws_centre_resp":

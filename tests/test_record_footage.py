@@ -664,6 +664,17 @@ def test_place_chip_prefers_free_space_beside_the_rows():
     assert how == "fallback"
 
 
+def test_centre_callouts_mark_every_centre_run(dry):
+    """"Three of the rows are the same middle recipe": the outline covers three distinct worksheet rows, the centre
+    runs of design.json (not the first centre row three times)."""
+    design = json.loads((TUT / "09_cake" / "design.json").read_text(encoding="utf-8"))
+    n = design["design"]["center_points"]
+    shown = {c["id"]: c for c in dry["09_cake"]["callouts"]}
+    for cid in ("w_same", "w_noise"):
+        rows = [cell[0] for cell in shown[cid]["cells"]]
+        assert len(rows) == len(set(rows)) == n == 3, (cid, shown[cid]["cells"])
+
+
 def test_r2_callout_shows_the_r2_column_only(dry):
     """The R2 chip carries exactly the R2 column of the fit summary (one value per response), not R2adj, Q2, validity
     or reproducibility, which sit in the same table."""
