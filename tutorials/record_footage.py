@@ -617,6 +617,15 @@ def row_of(run, rec) -> int | None:
     return None
 
 
+def range_typed(text: str, fac: dict) -> bool:
+    """Whether the factor table's settings cell ``text`` already shows the scenario's range of ``fac`` (the cell holds
+    a default such as "-1 – 1" from the moment the name is typed, before the range is)."""
+    if fac.get("kind") == "categorical":
+        return all(str(v) in text for v in fac["levels"])
+    nums = [float(n.replace(",", ".")) for n in re.findall(r"-?\d+(?:[.,]\d+)?", text)]
+    return nums == [float(fac["low"]), float(fac["high"])]
+
+
 def resolve_target(run, key: str) -> Target:
     """The widget ``key`` names now (empty rects while it is not on screen, or not filled in yet)."""
     from doe_gui.pages.analysis_page import AnalysisPage
@@ -649,7 +658,7 @@ def resolve_target(run, key: str) -> Target:
         if wiz is not None and key.startswith("fac_range"):
             t, i = wiz.factors.table, int(key[-1])
             it = t.item(i, 4)
-            if it is None or not it.text().strip():   # the range is being typed: show it once it is there
+            if it is None or not range_typed(it.text(), run.design["factors"][i]):   # still the default or typing
                 return Target([], t.viewport(), t)
             return _cells(t, [i], [4])
         if wiz is not None and key == "cand_table":
@@ -766,6 +775,10 @@ def view_obstacles(view) -> tuple[list, list]:
     return out, [r for r in (_qrect_of(h) for h in heads) if r is not None]
 
 
+def _viewport_of(view):
+    return _qrect_of(view.viewport()) if view is not None else None
+
+
 CHIP_GAP, CHIP_H, CHIP_PAD = 18, 46, 10   # gap to the target, chip height, the pulse the outline grows by
 
 
@@ -774,11 +787,12 @@ def chip_size(font, label: str) -> tuple[float, float]:
     return QFontMetricsF(font).horizontalAdvance(label) + 36, CHIP_H
 
 
-def place_chip(rects: list, rows: list, heads: list, screen, w: float, h: float):
+def place_chip(rects: list, rows: list, heads: list, screen, w: float, h: float, inside=None):
     """(QRectF, how): where the label chip of ``rects`` goes, in global coordinates. The first candidate that lies on
-    ``screen`` and crosses neither the (pulsing) target nor any row or header of its view wins: free space inside the view (right of
-    the rows, below the last row) first, then next to the target, then outside the view. ``how == "fallback"`` means
-    no free place was found (straight above/below the target, the old behaviour)."""
+    ``screen`` and crosses neither the (pulsing) target nor any row or header of its view wins: free space inside the
+    view's viewport ``inside`` (right of the rows, below the last row) first, then next to the target, then outside
+    the view. ``how == "fallback"`` means no free place was found (straight above/below the target, the old
+    behaviour)."""
     from PySide6.QtCore import QRectF
     tgt = QRectF(rects[0])
     for r in rects[1:]:
@@ -792,22 +806,24 @@ def place_chip(rects: list, rows: list, heads: list, screen, w: float, h: float)
         used = rows[0]
         for o in rows[1:]:
             used = used.united(o)
-        cands += [("right_of_rows", used.right() + g, cy), ("below_rows", tgt.left(), used.bottom() + g)]
-    cands += [("above", tgt.left(), tgt.top() - g - h), ("below", tgt.left(), tgt.bottom() + g),
-              ("right", tgt.right() + g, cy), ("left", tgt.left() - g - w, cy)]
+        cands += [("right_of_rows", used.right() + g, cy, True), ("below_rows", tgt.left(), used.bottom() + g, True)]
+    cands += [("above", tgt.left(), tgt.top() - g - h, False), ("below", tgt.left(), tgt.bottom() + g, False),
+              ("right", tgt.right() + g, cy, False), ("left", tgt.left() - g - w, cy, False)]
     if obs:
         out = obs[0]
         for o in obs[1:]:
             out = out.united(o)
         out = out.united(tgt)
-        cands += [("above_view", tgt.left(), out.top() - g - h), ("below_view", tgt.left(), out.bottom() + g),
-                  ("right_of_view", out.right() + g, cy), ("left_of_view", out.left() - g - w, cy)]
+        cands += [("above_view", tgt.left(), out.top() - g - h, False), ("below_view", tgt.left(), out.bottom() + g, False),
+                  ("right_of_view", out.right() + g, cy, False), ("left_of_view", out.left() - g - w, cy, False)]
     keep_off = obs + [tgt.adjusted(-CHIP_PAD, -CHIP_PAD, CHIP_PAD, CHIP_PAD)]
-    for how, x, y in cands:
-        x = min(max(scr.left(), x), scr.right() - w)   # slide along the screen edge, then check
-        y = min(max(scr.top(), y), scr.bottom() - h)
+    area = QRectF(inside).adjusted(4, 4, -4, -4) if inside is not None else None
+    for how, x, y, in_view in cands:
+        lim = area if (in_view and area is not None) else scr
+        x = min(max(lim.left(), x), lim.right() - w)   # slide along the edge of the area, then check
+        y = min(max(lim.top(), y), lim.bottom() - h)
         box = QRectF(x, y, w, h)
-        if scr.contains(box) and not any(box.intersects(o) for o in keep_off):
+        if lim.contains(box) and scr.contains(box) and not any(box.intersects(o) for o in keep_off):
             return box, how
     top = tgt.top() - g - h >= scr.top()
     x = min(max(scr.left(), tgt.left()), scr.right() - w)
@@ -900,7 +916,8 @@ def probe_callouts(run, pending: list[Callout], timing: "Timing") -> None:
         co.shown_at = 0.0
         label = callout_label(run, co.label)
         rows, heads = view_obstacles(tg.view)
-        box, how = place_chip(tg.rects, rows, heads, screen_rect(run), *chip_size(_chip_font(run.win), label))
+        box, how = place_chip(tg.rects, rows, heads, screen_rect(run), *chip_size(_chip_font(run.win), label),
+                              inside=_viewport_of(tg.view))
         top = tg.widget.window()
         on_target, cells = True, []
         for r in tg.rects:
@@ -918,7 +935,8 @@ def probe_callouts(run, pending: list[Callout], timing: "Timing") -> None:
             "view": type(tg.view).__name__ if tg.view is not None else None,
             "r2_col": _column(tg.view, "R2") if hasattr(tg.view, "horizontalHeaderItem") else -1,
             "rows": [_xywh(o) for o in rows], "heads": [_xywh(o) for o in heads], "screen": _xywh(screen_rect(run)),
-            "chip": _xywh(box), "chip_how": how})
+            "chip": _xywh(box), "chip_how": how,
+            "viewport": _xywh(_viewport_of(tg.view)) if _viewport_of(tg.view) is not None else None})
 
 
 COLOURS = ("#e11d74", "#ff7a1a", "#7c3aed", "#0891b2")
@@ -960,7 +978,7 @@ def _paint_callouts(self, painter) -> None:
         label = callout_label(self.run, co.label)
         f = _chip_font(self.win)
         w, h = chip_size(f, label)
-        box, _how = place_chip(tg.rects, *view_obstacles(tg.view), self.geometry, w, h)
+        box, _how = place_chip(tg.rects, *view_obstacles(tg.view), self.geometry, w, h, inside=_viewport_of(tg.view))
         box = box.translated(-origin)
         tgt = QRectF(tg.rects[0]).translated(-origin)
         for r in tg.rects[1:]:

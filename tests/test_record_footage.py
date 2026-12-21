@@ -618,6 +618,15 @@ def test_factor_range_callouts_wait_for_the_typed_range(dry):
         assert shown[cid]["cells"] == [[i, 4, f"{f['low']:g} \u2013 {f['high']:g}"]], (cid, shown[cid]["cells"])
 
 
+def test_a_range_counts_as_typed_only_when_it_is_the_scenario_range():
+    """The settings cell shows "-1 – 1" as soon as the factor name is typed: that default must not bring the callout."""
+    fac = {"name": "BakeTime", "low": 25, "high": 45}
+    assert rf.range_typed("25 \u2013 45", fac) and rf.range_typed("25 - 45", fac)
+    assert not rf.range_typed("-1 \u2013 1", fac) and not rf.range_typed("", fac) and not rf.range_typed("25", fac)
+    assert rf.range_typed("8,5 \u2013 12", {"low": 8.5, "high": 12})   # Turkish decimal comma
+    assert rf.range_typed("a, b", {"kind": "categorical", "levels": ["a", "b"]})
+
+
 def test_chips_keep_clear_of_the_rows_and_headers_of_their_view(dry):
     """The label chip never covers a row or a header of the table it points into (nor its own target), and stays on
     the recorded screen; a table target always finds free space (no fallback placement)."""
@@ -628,6 +637,8 @@ def test_chips_keep_clear_of_the_rows_and_headers_of_their_view(dry):
         if c["view"] is None:
             continue
         assert c["rows"] and c["chip_how"] != "fallback", c
+        if c["chip_how"] in ("right_of_rows", "below_rows"):   # free space inside the view stays inside it
+            assert _inside(c["chip"], c["viewport"]), c
         for o in c["rows"] + c["heads"] + c["rects"]:
             assert not chip.intersects(QRectF(*o)), (c["id"], c["chip_how"], o)
 
@@ -645,6 +656,9 @@ def test_place_chip_prefers_free_space_beside_the_rows():
     wide = [QRect(0, 30 + 30 * i, 1000, 30) for i in range(5)]
     box, how = rf.place_chip([QRect(200, 90, 100, 30)], wide, heads, screen, 200, 46)
     assert how == "below_rows" and box.top() == 198 and box.left() == 200
+    # free space right of the rows, but the chip would stick out of a 600 px viewport: below the rows instead
+    box, how = rf.place_chip([QRect(200, 90, 100, 30)], rows, heads, screen, 200, 46, inside=QRect(0, 30, 600, 570))
+    assert how == "below_rows" and box.top() == 198
     full = [QRect(0, 30 + 30 * i, 1000, 30) for i in range(19)]
     box, how = rf.place_chip([QRect(200, 90, 100, 30)], full, heads, screen, 200, 46)
     assert how == "fallback"
