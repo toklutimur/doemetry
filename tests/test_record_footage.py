@@ -602,6 +602,32 @@ def test_a_callout_waits_while_another_one_holds_its_target():
     assert not rf.target_taken(every, pairs, 9.9)   # before the other one is shown, the target is free
 
 
+def test_the_painter_shows_two_same_target_callouts_one_after_the_other(monkeypatch):
+    """The paint path itself (not only ``target_taken``): "terms" and "pairs" are both due on one target that is on
+    screen. The first frame shows "terms" only; "pairs" waits until the terms callout has lived its 2.2 s."""
+    import types
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtCore import QRect
+    from PySide6.QtGui import QFont, QImage, QPainter
+    from PySide6.QtWidgets import QApplication
+    QApplication.instance() or QApplication([])
+    monkeypatch.setattr(rf, "resolve_target", lambda _run, _key: rf.Target([QRect(100, 100, 300, 200)]))
+    monkeypatch.setattr(rf, "callout_label", lambda _run, key: key)
+    monkeypatch.setattr(rf, "_chip_font", lambda _win: QFont())
+    terms = rf.Callout("m_terms", "fit", "terms_table", "terms", 8.0, 2.2)
+    pairs = rf.Callout("m_pairs", "fit", "terms_table", "pairs", 9.5, 2.4)
+    clock = {"t": 10.0}
+    st = types.SimpleNamespace(callouts=[terms, pairs], fast=False, geometry=QRect(0, 0, 1280, 720), run=object(),
+                               win=None, now=lambda: clock["t"])
+    img = QImage(1280, 720, QImage.Format_ARGB32)
+    for t, want in ((10.0, (10.0, None)), (11.0, (10.0, None)), (12.3, (10.0, 12.3))):
+        clock["t"] = t
+        p = QPainter(img)
+        rf._paint_callouts(st, p)
+        p.end()
+        assert (terms.shown_at, pairs.shown_at) == want, (t, terms.shown_at, pairs.shown_at)
+
+
 def test_results_are_on_screen_when_the_sentence_names_them(dry):
     """The fit and the optimisation start on the words "fit the model" / "ask for the recipe" (EN and TR), and the
     terms, pairs and region callouts appear only once the fit / optimisation result exists: their targets stay empty
