@@ -569,6 +569,50 @@ def test_acts_move_at_the_pace_their_slot_allows():
     assert set(pace_of(0.65, 10)) == {0.3}                       # slot 0.1 s: never faster than the floor
 
 
+def test_act_starts_follow_the_spoken_word_where_tied_and_are_even_otherwise():
+    """Known values: four acts over 8 s start at 0, 2, 4, 6; tying act 2 to a word at 1.0 s pulls the untied act 1
+    back to 1.0 s and leaves act 3 on its share; an unknown cue (no callouts in the run) changes nothing."""
+    step = rf.Step("x", ["s"], [None] * 4, {2: "w"})
+    assert rf.act_starts(step, 8.0, {}) == [0.0, 2.0, 4.0, 6.0]
+    assert rf.act_starts(step, 8.0, {"other": 0.5}) == [0.0, 2.0, 4.0, 6.0]
+    assert rf.act_starts(step, 8.0, {"w": 1.0}) == [0.0, 1.0, 1.0, 6.0]
+    assert rf.act_starts(step, 8.0, {"w": 7.0}) == [0.0, 2.0, 7.0, 7.0]   # never before the act it follows
+    assert rf.act_starts(rf.Step("x", ["s"], [None] * 2, {1: "w"}), 8.0, {"w": 99.0}) == [0.0, 8.0]
+
+
+def test_a_tied_act_gets_the_time_until_the_next_act_as_its_budget():
+    st = FakeStage()
+    run = type("R", (), {"st": st})()
+    budgets = []
+    step = rf.Step("x", ["s"], [budgets.append] * 2)
+    rf.run_steps(run, [step], lambda _s: 5.65)
+    assert budgets == [pytest.approx(3.0)] * 2   # untied: the even share, as before
+
+
+def test_results_are_on_screen_when_the_sentence_names_them(dry):
+    """The fit and the optimisation start on the words "fit the model" / "ask for the recipe" (EN and TR), and the
+    terms, pairs and region callouts appear only once the fit / optimisation result exists: their targets stay empty
+    while the Analysis / Optimisation page shows its placeholders (after the page change, before the click)."""
+    d = dry["09_cake"]
+    acts = {a["phase"]: a["starts"] for a in d["acts"]}
+    word = {c["id"]: c["t0"] - next(x.delay for cs in rf.cues.APP_CUES.values() for x in cs if x.id == c["id"])
+            for c in d["cues"]}
+    assert acts["fit"][1] == pytest.approx(word["m_fit"]) and acts["optimum"][2] == pytest.approx(word["o_ask"])
+    assert acts["data"][1] == pytest.approx(word["w_sheet"])
+    assert acts["fit"][1] < word["m_terms"] and acts["optimum"][2] < word["o_region"]
+    shown = {c["id"]: c for c in d["callouts"]}
+    for cid in ("m_terms", "m_pairs", "m_r2"):     # fit acts: go (1), fit (2)
+        assert shown[cid]["after_acts"] == 2, (dry.lang, cid, shown[cid]["after_acts"])
+    assert shown["o_region"]["after_acts"] == 3, (dry.lang, shown["o_region"]["after_acts"])   # go, mc, optimise
+    assert shown["m_fit"]["after_acts"] == 1 and shown["o_goals"]["after_acts"] == 1   # on screen before the click
+    # the other scenarios carry no callouts: their acts keep the even share of the phase
+    for name, other in dry.items():
+        if name != "09_cake":
+            for a in other["acts"]:
+                s = a["starts"]
+                assert all(b - x == pytest.approx(s[1] - s[0]) for x, b in zip(s, s[1:])), (name, a)
+
+
 def test_idle_time_is_filled_with_cursor_movement_not_a_still_screen():
     src = (TUT / "record_footage.py").read_text(encoding="utf-8")
     assert src.count("st.drift(") == 2 and "st.wait(max(0.0, phase_start" not in src

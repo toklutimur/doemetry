@@ -732,6 +732,8 @@ def resolve_target(run, key: str, reveal: bool = False) -> Target:
                 # the summary table sits on the diagnostics tab, which the recording does not open: the status
                 # bar carries R2 of the shown response, so the callout points there instead
                 return got if got.rects else _whole(win.status_fit)
+            if page.summary_table.rowCount() == 0:   # not fitted yet: the charts are placeholders
+                return Target()
             # the terms table sits on the hidden diagnostics tab too: the Pareto chart on screen ranks the terms
             for w in (page.refine_table, page.pareto_canvas, page.tabs):
                 got = _whole(w)
@@ -743,6 +745,8 @@ def resolve_target(run, key: str, reveal: bool = False) -> Target:
             if key.startswith("best_row"):
                 t = page.best_table
                 return _cells(t, [int(key[-1])], range(t.columnCount()))
+            if key in ("opt_charts", "best_table") and page.best_table.rowCount() == 0:   # not optimised yet
+                return Target()
             got = _whole({"opt_btn": page.opt_btn, "goal_table": page.goal_table, "opt_charts": page.plot_tabs,
                           "best_table": page.best_table}[key])
             if key in ("goal_table", "best_table"):
@@ -914,9 +918,10 @@ def _xywh(r) -> tuple:
     return (round(r.x(), 1), round(r.y(), 1), round(r.width(), 1), round(r.height(), 1))
 
 
-def probe_callouts(run, pending: list[Callout], timing: "Timing") -> None:
+def probe_callouts(run, pending: list[Callout], timing: "Timing", done: int = 0) -> None:
     """Dry run: resolve every callout whose widget is on screen now (before and after each act) and log where its
-    outline and chip went, with what is really under the outline (an independent check of the target)."""
+    outline and chip went, with what is really under the outline (an independent check of the target). ``done``
+    is the number of the phase's acts that have run, logged as ``after_acts``."""
     from PySide6.QtCore import QPoint
     for co in pending:
         if co.shown_at is not None:
@@ -939,7 +944,7 @@ def probe_callouts(run, pending: list[Callout], timing: "Timing") -> None:
                 idx = tg.view.indexAt(tg.view.viewport().mapFromGlobal(QPoint(c)))
                 cells.append([idx.row(), idx.column(), str(idx.data() or "")])
         timing.callouts.append({
-            "phase": co.phase, "id": co.id, "target": co.target, "label": label,
+            "phase": co.phase, "id": co.id, "target": co.target, "label": label, "after_acts": done,
             "rects": [_xywh(r) for r in tg.rects],
             "widget": type(tg.widget).__name__, "widget_rect": _xywh(_qrect_of(tg.widget)),
             "window": _xywh(_qrect_of(top)), "on_target": bool(on_target), "cells": cells,
@@ -1053,6 +1058,29 @@ class Step:
     phase: str
     sentences: list[str]
     acts: list[Callable] = field(default_factory=list)   # each act(budget_seconds); paced over the sentences
+    at: dict[int, str] = field(default_factory=dict)      # act index -> app cue whose spoken word starts that act
+
+
+# Acts that start on a spoken word instead of on their even share of the phase (only where the phase has callouts,
+# i.e. the 09_cake recording): the fit and the optimisation run when the narrator says so, so the results exist
+# before the sentence names them; the fill starts when the worksheet is named and gets the rest of the phase.
+ACT_AT = {"data": {1: "w_sheet"}, "fit": {1: "m_fit"}, "optimum": {2: "o_ask"}}
+
+
+def act_starts(step: Step, total: float, words: dict[str, float]) -> list[float]:
+    """Seconds after the phase start at which each act begins. Evenly spaced (``total / len(acts)``) unless
+    ``step.at`` ties an act to a cue whose word moment (``words``: cue id -> seconds into the phase) is known; an
+    untied act between tied ones never starts after the next tied act. Starts never decrease."""
+    n = max(1, len(step.acts))
+    out = [total * i / n for i in range(len(step.acts))]
+    tied = {i: words[c] for i, c in step.at.items() if c in words and 0 <= i < len(out)}
+    out = [min(max(0.0, tied.get(i, s)), total) for i, s in enumerate(out)]
+    for i in range(len(out) - 2, -1, -1):   # an untied act waits no longer than the next act's start
+        if i not in tied:
+            out[i] = min(out[i], out[i + 1])
+    for i in range(1, len(out)):
+        out[i] = max(out[i], out[i - 1])
+    return out
 
 
 OBJECTIVE = {"tablet": "characterization", "helicopter_screening": "screening", "cress": "screening"}
@@ -1321,7 +1349,7 @@ def build_steps(run: Run) -> list[Step]:
     acts = {"intro": [intro_act], "objective": [objective_act], "responses": responses_acts(),
             "factors": factor_acts(), "design": design_acts(), "data": data_acts(), "fit": fit_acts(),
             "optimum": optimum_acts(), "outro": [lambda _b: st.wait(0.5)]}
-    return [Step(ph, narr[ph], acts[ph]) for ph in PHASES]
+    return [Step(ph, narr[ph], acts[ph], ACT_AT.get(ph, {})) for ph in PHASES]
 
 
 def _same(a, b) -> bool:
@@ -1353,6 +1381,7 @@ class Timing:
     phases: list[str] = field(default_factory=list)
     cues: list[dict] = field(default_factory=list)       # every callout cue: phase, id, moment, its sentence's window
     callouts: list[dict] = field(default_factory=list)   # dry run: the rects each callout resolved to (global)
+    acts: list[dict] = field(default_factory=list)       # per phase: the planned clock moment each act starts
 
 
 def run_steps(run: Run, steps: list[Step], duration_of: Callable[[str], float], timing: Timing | None = None) -> Timing:
@@ -1373,14 +1402,18 @@ def run_steps(run: Run, steps: list[Step], duration_of: Callable[[str], float], 
         st.pace = min(1.0, max(0.3, slot / ACT_NATURAL))   # a phase with many acts and little speech moves faster
         st.run = run
         pending = schedule_callouts(run, step, phase_start, durs, timing)
+        delay = {c.id: c.delay for c in cues.APP_CUES.get(step.phase, [])}
+        starts = act_starts(step, total, {co.id: co.t0 - delay.get(co.id, 0.0) - phase_start for co in pending})
+        ends = starts[1:] + [total]
+        timing.acts.append({"phase": step.phase, "starts": [phase_start + s for s in starts]})
         if st.fast:
-            probe_callouts(run, pending, timing)
+            probe_callouts(run, pending, timing, 0)
         for i, act in enumerate(step.acts):
-            act(slot)
+            act(ends[i] - starts[i])
             if st.fast:
-                probe_callouts(run, pending, timing)
+                probe_callouts(run, pending, timing, i + 1)
             if not st.fast:
-                st.drift(max(0.0, phase_start + slot * (i + 1) - st.now()))
+                st.drift(max(0.0, phase_start + ends[i] - st.now()))
         if not st.fast:
             st.drift(max(0.0, phase_start + total - st.now()))
     return timing
@@ -1744,7 +1777,7 @@ def main(argv=None) -> int:
         if a.dry_run:
             facts, timing = run_scenario(found[name], True)
             dumped[name] = {"facts": facts, "phases": timing.phases, "sentences": [t for _, t, _ in timing.sentences],
-                            "cues": timing.cues, "callouts": timing.callouts}
+                            "cues": timing.cues, "callouts": timing.callouts, "acts": timing.acts}
             if key_of(name) == script.EXPLAINER_KEY:
                 dumped[name]["explainer"] = ex = explainer_dry_run(found[name])
                 print(f"{name}: explainer dry run ok, {len(ex['scenes'])} scenes, {ex['rendered']} frames rendered")
