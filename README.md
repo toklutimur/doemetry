@@ -48,7 +48,7 @@ Programlama bilmeden kullanmak için bir Windows uygulaması vardır: başlangı
 Tablosu, Analiz, Optimizasyon, Notlar) açan kenar çubuğu; aynı anda bir sayfa görünür. Tüm hesaplar aşağıdaki `doe` motoruyla yapılır, sonuçlar komut
 satırıyla aynıdır.
 
-**Kurulum (kullanıcı):** [Releases](https://github.com/toklutimur/doemetry/releases/latest) sayfasından indirdiğiniz `Doemetry-Setup-2.2.0.exe` dosyasını çalıştırın. Yönetici izni gerekmez;
+**Kurulum (kullanıcı):** [Releases](https://github.com/toklutimur/doemetry/releases/latest) sayfasından indirdiğiniz `Doemetry-Setup-2.2.1.exe` dosyasını çalıştırın. Yönetici izni gerekmez;
 program `%LOCALAPPDATA%\Programs\Doemetry` klasörüne kurulur, Başlat menüsüne (isteğe bağlı
 masaüstüne) kısayol eklenir ve `.doeproj` proje dosyaları çift tıklamayla açılır. Kaldırmak için
 Windows *Ayarlar → Uygulamalar* bölümünden "Doemetry"yi kaldırın. Eski adla
@@ -349,11 +349,19 @@ olmalıdır; anahtar yazılmazsa varsayılan `distance`'tır.
 ```
 python -m pip install -e .[gui,test]      # PySide6, matplotlib, openpyxl
 python -m doe_gui                         # uygulamayı başlat
-powershell -ExecutionPolicy Bypass -File packaging/build.ps1          # dist/Doemetry-Setup-2.2.0.exe
+powershell -ExecutionPolicy Bypass -File packaging/build.ps1          # dist/Doemetry-Setup-2.2.1.exe
 powershell -ExecutionPolicy Bypass -File packaging/test_installer.ps1 # sessiz kur/başlat/kaldır testi
 ```
 
 Derleme için PyInstaller ve Inno Setup 6 gerekir (`winget install --id JRSoftware.InnoSetup -e --scope user`).
+Sürümün derlendiği ortam `packaging/requirements-build.txt` dosyasında birebir sabitlenmiştir (Python 3.13):
+
+```
+py -3.13 -m venv <dizin>
+<dizin>\Scripts\python -m pip install -r packaging/requirements-build.txt
+$env:PATH = "<dizin>\Scripts;" + $env:PATH    # build.ps1'den önce, PowerShell'de
+```
+
 `Doemetry.exe --selftest sonuc.json` örnek iş akışını kurulu programın içinde çalıştırıp komut
 satırı sonuçlarıyla karşılaştırır.
 
@@ -483,14 +491,14 @@ ile üretilir).
 Ders veya araştırmada kullandıysanız lütfen şöyle atıf yapın (GitHub'daki *Cite this repository*
 düğmesi `CITATION.cff` dosyasından aynı bilgiyi verir):
 
-> Tekmanlı, F. (2026). *Doemetry* (Sürüm 2.2.0) [Bilgisayar
+> Tekmanlı, F. (2026). *Doemetry* (Sürüm 2.2.1) [Bilgisayar
 > yazılımı]. https://github.com/toklutimur/doemetry
 
 ```bibtex
 @software{tekmanli_doemetry_2026,
   author  = {Tekmanlı, Fırat},
   title   = {Doemetry},
-  version = {2.2.0},
+  version = {2.2.1},
   year    = {2026},
   license = {MIT},
   url     = {https://github.com/toklutimur/doemetry}
@@ -522,7 +530,7 @@ wizard and, on the left, a sidebar that opens the project's pages (Factors, Resp
 Analysis, Optimisation, Notes); one page is shown at a time. Every computation goes through the `doe` engine below, so results
 equal the CLI's. The UI is available in Turkish, English and German (see *Preferences and language*).
 
-**Install (user):** download `Doemetry-Setup-2.2.0.exe` from the [Releases](https://github.com/toklutimur/doemetry/releases/latest) page and run it. No admin rights are needed: it installs to
+**Install (user):** download `Doemetry-Setup-2.2.1.exe` from the [Releases](https://github.com/toklutimur/doemetry/releases/latest) page and run it. No admin rights are needed: it installs to
 `%LOCALAPPDATA%\Programs\Doemetry`, adds a Start-menu (optionally desktop) shortcut and opens
 `.doeproj` project files on double-click. Uninstall via Windows *Settings → Apps*. Installed over a version
 with the old name, 2.0 upgrades it in place (the old shortcuts and file association are removed) and the
@@ -820,11 +828,19 @@ sets the `scheme` key must now say `"distance"` (or `"derringer"`); without the 
 ```
 python -m pip install -e .[gui,test]      # PySide6, matplotlib, openpyxl
 python -m doe_gui                         # start the app
-powershell -ExecutionPolicy Bypass -File packaging/build.ps1          # dist/Doemetry-Setup-2.2.0.exe
+powershell -ExecutionPolicy Bypass -File packaging/build.ps1          # dist/Doemetry-Setup-2.2.1.exe
 powershell -ExecutionPolicy Bypass -File packaging/test_installer.ps1 # silent install/start/uninstall test
 ```
 
 Building needs PyInstaller and Inno Setup 6 (`winget install --id JRSoftware.InnoSetup -e --scope user`).
+The environment a release is built in is pinned exactly in `packaging/requirements-build.txt` (Python 3.13):
+
+```
+py -3.13 -m venv <dir>
+<dir>\Scripts\python -m pip install -r packaging/requirements-build.txt
+$env:PATH = "<dir>\Scripts;" + $env:PATH    # before build.ps1, in PowerShell
+```
+
 `Doemetry.exe --selftest out.json` runs the example workflow inside the installed program and
 compares it with the CLI path.
 
@@ -954,14 +970,14 @@ matplotlib, openpyxl and their dependencies) keep their own licences; the licenc
 If you used it in teaching or research, please cite it as follows (GitHub's *Cite this repository*
 button gives the same from `CITATION.cff`):
 
-> Tekmanlı, F. (2026). *Doemetry* (Version 2.2.0) [Computer
+> Tekmanlı, F. (2026). *Doemetry* (Version 2.2.1) [Computer
 > software]. https://github.com/toklutimur/doemetry
 
 ```bibtex
 @software{tekmanli_doemetry_2026,
   author  = {Tekmanlı, Fırat},
   title   = {Doemetry},
-  version = {2.2.0},
+  version = {2.2.1},
   year    = {2026},
   license = {MIT},
   url     = {https://github.com/toklutimur/doemetry}

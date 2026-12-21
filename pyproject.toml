@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "doe"
-version = "2.2.0"
+version = "2.2.1"
 description = "Doemetry: Design-of-Experiments toolkit and desktop app - designs, MLR/PLS fitting, desirability optimisation"
 readme = "README.md"
 license = "MIT"

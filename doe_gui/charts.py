@@ -393,6 +393,20 @@ def _title_keep(ax, fig: Figure, lead: str, keep: str) -> None:
             n += 1
 
 
+def _fitting_ylabel(ax, text: str) -> None:
+    """A y label that breaks between words, at draw time, where it would run past the figure.
+
+    The label is centred on the axes, not on the figure: in a low pane whose bottom goes to rotated
+    tick labels the axes is about 45 px high and sits near the top, so even a short label reached
+    past the figure's top edge (matplotlib 3.11 measures the same 9 pt text about 6 % longer than
+    3.10, which turned a 2 px margin into a 2.5 px overflow). ``wrap=True`` lets matplotlib break it
+    against the figure box in the label's own direction, measured on every draw (a pane made lower
+    later is covered too), and constrained layout sees the wrapped size. A label that fits is drawn
+    exactly as before. Rejected: shortening the text (it loses words) and centring it on the figure
+    (it no longer lines up with the axes in a normal pane)."""
+    ax.set_ylabel(text, wrap=True)
+
+
 def term_tick(term: str, abbreviations: dict | None = None, limit: int = 0) -> str:
     """Tick text of a model term: factors by their unique abbreviation (as the model editor shows
     them, ``model_editor.term_abbreviations``), each factor shortened on its own when the term is
@@ -511,7 +525,7 @@ def coefficient_plot(fig: Figure, fr, label: str, abbreviations: dict | None = N
     names = ticks
     ax.set_xticks(x, names, rotation=40 if crowded else 0, ha="right" if crowded else "center",
                   rotation_mode="anchor")
-    ax.set_ylabel(tr("Ölçekli katsayı"))  # short: a long label is clipped in a low pane
+    _fitting_ylabel(ax, tr("Ölçekli katsayı"))  # short, and wrapped where even that is too tall
     _title(ax, fig, tr("Katsayılar: {} (%95 GA)"), label)   # GA = güven aralığı, as in the report
 
 
@@ -572,7 +586,7 @@ def residual_normal_plot(fig: Figure, fr, label: str) -> None:
         ax.axvline(v, color=st["muted"], lw=0.6, ls="--")
     ax.set_xlabel(tr("Standartlaştırılmış artık"))
     # short on purpose: the long 'Normal dağılım yüzdeliği (z)' was clipped in a low chart pane
-    ax.set_ylabel(NPP_YLABEL)
+    _fitting_ylabel(ax, NPP_YLABEL)
     _title(ax, fig, tr("Artıkların normal olasılık grafiği: {}"), label)
 
 
