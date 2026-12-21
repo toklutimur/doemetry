@@ -1,6 +1,6 @@
 # Silent install / start / self-test / uninstall check for the built installer.
 #
-#   powershell -ExecutionPolicy Bypass -File packaging\test_installer.ps1 [-Version 2.2.0]
+#   powershell -ExecutionPolicy Bypass -File packaging\test_installer.ps1 [-Version 2.2.1]
 #
 # Installs per user, checks the exe, Start-menu shortcut and .doeproj association,
 # starts the app and requires it to stay alive 5 s, runs the frozen --selftest from the

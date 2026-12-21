@@ -56,7 +56,7 @@ def _hrefs(html: str) -> list[str]:
 
 
 def test_about_facts():
-    assert (APP_NAME, APP_NAME_EN, __version__) == ("Doemetry", "Doemetry", "2.2.0")
+    assert (APP_NAME, APP_NAME_EN, __version__) == ("Doemetry", "Doemetry", "2.2.1")
     assert about.ABOUT["author"] == AUTHOR and about.ABOUT["license"] == "MIT"
     assert about.all_links() == LINKS                   # display order, each one once
     assert about.credit_line() == "Doemetry 2.2 — Fırat Tekmanlı"
