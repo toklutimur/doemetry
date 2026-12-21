@@ -958,6 +958,14 @@ def probe_callouts(run, pending: list[Callout], timing: "Timing", done: int = 0)
 COLOURS = ("#e11d74", "#ff7a1a", "#7c3aed", "#0891b2")
 
 
+def target_taken(callouts: list[Callout], co: Callout, now: float) -> bool:
+    """True while another callout on the same target is on screen: ``co`` waits its turn instead of drawing its
+    chip on top of the other one (the terms and pairs callouts both wait for the fitted Pareto, which comes after
+    both words, and would otherwise appear at the same moment in the same place)."""
+    return any(o is not co and o.target == co.target and o.shown_at is not None and 0 <= now - o.shown_at <= o.life
+               for o in callouts)
+
+
 def _paint_callouts(self, painter) -> None:
     """Pulsing outlines + labels of the callouts alive now (``Stage.paint_callouts``)."""
     from PySide6.QtCore import QPointF, QRectF, Qt
@@ -968,6 +976,8 @@ def _paint_callouts(self, painter) -> None:
     painter.setRenderHint(painter.RenderHint.Antialiasing)
     for i, co in enumerate(self.callouts):
         if now < co.t0 or now > co.t0 + co.life + 6.0:
+            continue
+        if co.shown_at is None and target_taken(self.callouts, co, now):
             continue
         tg = resolve_target(self.run, co.target)
         if not tg.rects:

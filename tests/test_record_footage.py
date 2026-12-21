@@ -589,6 +589,19 @@ def test_a_tied_act_gets_the_time_until_the_next_act_as_its_budget():
     assert budgets == [pytest.approx(3.0)] * 2   # untied: the even share, as before
 
 
+def test_a_callout_waits_while_another_one_holds_its_target():
+    """Known times: "terms" is shown at 10 s for 2.2 s; "pairs" on the same target waits until 12.2 s, a callout on
+    another target never waits, and a callout already shown is never held back."""
+    terms = rf.Callout("m_terms", "fit", "terms_table", "terms", 8.0, 2.2, shown_at=10.0)
+    pairs = rf.Callout("m_pairs", "fit", "terms_table", "pairs", 9.5, 2.4)
+    other = rf.Callout("m_r2", "fit", "r2_table", "r2", 9.5, 3.0)
+    every = [terms, pairs, other]
+    assert rf.target_taken(every, pairs, 10.5) and rf.target_taken(every, pairs, 12.2)
+    assert not rf.target_taken(every, pairs, 12.3) and not rf.target_taken(every, other, 10.5)
+    assert not rf.target_taken(every, terms, 10.5)
+    assert not rf.target_taken(every, pairs, 9.9)   # before the other one is shown, the target is free
+
+
 def test_results_are_on_screen_when_the_sentence_names_them(dry):
     """The fit and the optimisation start on the words "fit the model" / "ask for the recipe" (EN and TR), and the
     terms, pairs and region callouts appear only once the fit / optimisation result exists: their targets stay empty
