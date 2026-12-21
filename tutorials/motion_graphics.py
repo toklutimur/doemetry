@@ -59,6 +59,7 @@ def _load(name: str, path: Path):
 
 gen = _load("tutorial_generate", TUT / "generate.py")
 script = _load("footage_script", TUT / "footage_script.py")
+cues = _load("tutorial_cues", TUT / "cues.py")
 
 W, H, FPS = 1920, 1080, 30
 LEAD = 0.6        # seconds of picture before the first sentence of a scene
@@ -118,6 +119,47 @@ TEXT = {
         "legend_both_hi": "daha iyi",
         "card_title": "En iyi kek tarifi", "pred_taste": "Tahmini lezzet {t} / {top}",
         "pred_height": "Tahmini yükseklik {h} cm", "tip": "Doğrulamak için bir kez daha pişirin",
+    },
+}
+
+BEAT_TEXT = {
+    "en": {
+        "h_question": "?", "h_tricky": "Tricky answer", "h_best": "Best recipe?", "h_numbers": "Every number…",
+        "h_synthetic": "Made up", "h_real": "Real method",
+        "o_one": "One thing at a time", "o_usual": "Usual recipe", "o_cool": "Cool oven", "o_sugar": "Only sugar changes",
+        "o_sweet": "Sweetest wins", "o_fixed": "Sugar fixed", "o_oven": "Now the oven", "o_pick": "Pick the best",
+        "o_thorough": "Thorough?", "o_fog": "Lift the fog", "o_together": "Sugar + heat", "o_browns": "Browns faster",
+        "o_best": "Tastiest cake", "o_never": "Never tried!",
+        "f_systematic": "Be systematic", "f_four": "{n} knobs", "f_sugar": "", "f_butter": "", "f_oven": "", "f_bake": "",
+        "f_range": "Sensible ranges", "f_two": "{n} things to judge", "f_taste": "Taste", "f_panel": "Tasting panel",
+        "f_scale": "Score out of {n}", "f_height": "Height", "f_ruler": "Ruler",
+        "d_every": "{n} bakes?", "d_hundreds": "Too many!", "d_smart": "A smart set", "d_corners": "Corners",
+        "d_sides": "Middle of each side", "d_middle": "Middle recipe", "d_few": "Repeated", "d_count": "{n} cakes",
+        "m_results": "{n} results", "m_model": "Model learns", "m_taste": "Taste", "m_height": "Height",
+        "m_curves": "Curves", "m_interactions": "Interactions", "m_fog": "Fog is gone", "m_map": "Whole map",
+        "m_best": "Best balance", "m_goals": "Both goals", "m_tall": "A tall cake", "m_away": "A little away",
+        "m_less": "Less taste", "m_more": "More height", "m_still": "Still tastier",
+        "c_card": "Recipe card", "c_balance": "Best balance", "c_taste": "Taste", "c_height": "Height",
+        "c_confirm": "Confirm it", "c_enjoy": "Enjoy!",
+    },
+    "tr": {
+        "h_question": "?", "h_tricky": "Zor cevap", "h_best": "En iyi tarif?", "h_numbers": "Her sayı…",
+        "h_synthetic": "Uydurma", "h_real": "Gerçek yöntem",
+        "o_one": "Teker teker", "o_usual": "Her zamanki tarif", "o_cool": "Serin fırın", "o_sugar": "Yalnız şeker değişir",
+        "o_sweet": "En tatlı kazanır", "o_fixed": "Şeker sabit", "o_oven": "Şimdi fırın", "o_pick": "En iyisini seç",
+        "o_thorough": "Kapsamlı mı?", "o_fog": "Sisi kaldır", "o_together": "Şeker + ısı", "o_browns": "Daha çabuk kızarır",
+        "o_best": "En lezzetli kek", "o_never": "Hiç denenmedi!",
+        "f_systematic": "Sistemli olalım", "f_four": "{n} düğme", "f_sugar": "", "f_butter": "", "f_oven": "", "f_bake": "",
+        "f_range": "Makul aralıklar", "f_two": "{n} şey yargılanır", "f_taste": "Lezzet", "f_panel": "Tadım paneli",
+        "f_scale": "{n} üzerinden", "f_height": "Yükseklik", "f_ruler": "Cetvel",
+        "d_every": "{n} pişirme?", "d_hundreds": "Çok fazla!", "d_smart": "Akıllı küme", "d_corners": "Köşeler",
+        "d_sides": "Kenar ortaları", "d_middle": "Orta tarif", "d_few": "Tekrarlı", "d_count": "{n} kek",
+        "m_results": "{n} sonuç", "m_model": "Model öğrenir", "m_taste": "Lezzet", "m_height": "Yükseklik",
+        "m_curves": "Eğriler", "m_interactions": "Etkileşimler", "m_fog": "Sis dağıldı", "m_map": "Bütün harita",
+        "m_best": "En iyi denge", "m_goals": "İki hedef", "m_tall": "Yüksek kek", "m_away": "Biraz uzakta",
+        "m_less": "Az lezzet", "m_more": "Çok yükseklik", "m_still": "Yine daha lezzetli",
+        "c_card": "Tarif kartı", "c_balance": "En iyi denge", "c_taste": "Lezzet", "c_height": "Yükseklik",
+        "c_confirm": "Doğrulayın", "c_enjoy": "Afiyet olsun!",
     },
 }
 LANG = "en"
@@ -295,6 +337,15 @@ class Scene:
     @property
     def frames(self) -> int:
         return int(round(self.duration * FPS))
+
+    def cue_times(self) -> dict[str, float]:
+        """Cue id -> scene time at which its picture begins (``cues.py``: keyed to the spoken word, so it follows the
+        real audio durations in either language)."""
+        table = cues.EXPLAINER_CUES.get(self.key, [])
+        return cues.times(table, self.sentences, self.starts, self.durs, LANG)
+
+    def at(self, cue_id: str) -> float:
+        return self.cue_times()[cue_id]
 
     def sp(self, i: int, t: float, a: float = 0.0, b: float = 1.0) -> float:
         """Progress 0..1 of the window [a, b] (fractions) of sentence ``i`` at scene time ``t``."""
@@ -693,6 +744,178 @@ def pill(c: Canvas, cx: float, y: float, s: str, px: int, alpha: float, fill: st
     c.text(cx - w / 2, y, w, h, s, px, fg or T["solid_fg"], bold=True, alpha=alpha)
 
 
+# ----------------------------------------------------------------------------------------------- narration beats
+# One picture per cue of ``cues.EXPLAINER_CUES``: it pops in at the spoken word (``Scene.at``), stays a moment, leaves.
+# kind: "chip" a card with a coloured dot, "word" big letters dropping in one by one, "count" a chip whose number counts
+# up to the scenario's value, "frame" a pulsing outline round a part of the scene. ``pos`` is a centre (x, y) for chips
+# and words, (x, y, w, h) for frames, None = the next free slot of the scene (``SLOTS``).
+
+BEAT_LIFE = 2.6
+BEATS = {
+    "hook": {
+        "h_question": ("word", "pink", (230, 600)), "h_tricky": ("chip", "violet", (1560, 250)),
+        "h_best": ("chip", "orange", (640, 250)), "h_numbers": ("chip", "cyan", (560, 235)),
+        "h_synthetic": ("chip", "pink", (1360, 235)), "h_real": ("chip", "primary", (960, 330)),
+    },
+    "ofat": {
+        "o_one": ("chip", "violet", (650, 235)), "o_usual": ("chip", "orange", (800, 800)),
+        "o_cool": ("chip", "cyan", (440, 800)), "o_sugar": ("chip", "pink", None), "o_sweet": ("chip", "orange", None),
+        "o_fixed": ("chip", "pink", None), "o_oven": ("chip", "orange", None), "o_pick": ("chip", "primary", None),
+        "o_thorough": ("chip", "cyan", None), "o_fog": ("chip", "violet", (650, 540)), "o_together": ("chip", "pink", None),
+        "o_browns": ("chip", "orange", None), "o_best": ("chip", "primary", (475, 420)), "o_never": ("chip", "pink", (475, 250)),
+    },
+    "factors": {
+        "f_systematic": ("chip", "violet", (960, 596)), "f_four": ("count", "primary", (1600, 596)),
+        "f_sugar": ("frame", "pink", "card0"), "f_butter": ("frame", "orange", "card1"),
+        "f_oven": ("frame", "violet", "card2"), "f_bake": ("frame", "cyan", "card3"),
+        "f_range": ("chip", "primary", (960, 596)),
+        "f_two": ("count", "primary", (960, 596)), "f_taste": ("frame", "pink", "taste"),
+        "f_panel": ("chip", "orange", (330, 960)), "f_scale": ("count", "violet", (800, 960)),
+        "f_height": ("frame", "cyan", "height"), "f_ruler": ("chip", "cyan", (1250, 800)),
+    },
+    "design": {
+        "d_every": ("count", "violet", (380, 255)), "d_hundreds": ("chip", "pink", (1540, 255)),
+        "d_smart": ("chip", "primary", (960, 255)), "d_corners": ("chip", "pink", (380, 255)),
+        "d_sides": ("chip", "orange", (960, 255)), "d_middle": ("chip", "cyan", (1540, 215)),
+        "d_few": ("chip", "violet", (1540, 310)), "d_count": ("count", "primary", (960, 255)),
+    },
+    "model": {
+        "m_results": ("count", "primary", (650, 560)), "m_model": ("chip", "violet", (650, 650)),
+        "m_taste": ("chip", "pink", (1280, 190)), "m_height": ("chip", "cyan", (1660, 190)),
+        "m_curves": ("chip", "orange", (1280, 600)), "m_interactions": ("chip", "pink", (1660, 600)),
+        "m_fog": ("chip", "violet", (650, 540)), "m_map": ("chip", "primary", (650, 640)),
+        "m_best": ("chip", "orange", (650, 250)), "m_goals": ("chip", "primary", (1470, 590)),
+        "m_tall": ("chip", "cyan", (900, 250)), "m_away": ("chip", "violet", (900, 250)),
+        "m_less": ("chip", "pink", (1280, 590)), "m_more": ("chip", "cyan", (1660, 590)),
+        "m_still": ("chip", "orange", (900, 250)),
+    },
+    "card": {
+        "c_card": ("chip", "violet", (290, 200)), "c_balance": ("chip", "orange", (290, 290)),
+        "c_taste": ("chip", "pink", (290, 380)), "c_height": ("chip", "cyan", (290, 470)),
+        "c_confirm": ("chip", "primary", (290, 470)), "c_enjoy": ("chip", "pink", (290, 380)),
+    },
+}
+SLOTS = {"ofat": [(1330, 902), (1700, 902)]}
+FRAMES = {   # the parts of a scene a "frame" beat outlines
+    "factors": {"card0": (92, 182, 416, 396), "card1": (532, 182, 416, 396), "card2": (972, 182, 416, 396),
+                "card3": (1412, 182, 416, 396), "taste": (92, 612, 856, 386), "height": (972, 612, 856, 386)},
+}
+
+
+def beat_n(f: Facts, cue_id: str) -> int | None:
+    """The scenario number a counting beat shows (never typed in: it comes from the files)."""
+    return {"f_four": len(f.factors), "f_two": len(f.goals), "f_scale": int(float(f.goals["Taste"]["target"])),
+            "d_every": OFAT_LEVELS ** len(f.factors), "d_count": len(f.rows), "m_results": len(f.rows)}.get(cue_id)
+
+
+def beat_slots(sc: Scene) -> dict[str, tuple[float, float]]:
+    """Centres of the chips that have no fixed place: round-robin over the scene's free slots, in cue order."""
+    spec, slots, out, k = BEATS.get(sc.key, {}), SLOTS.get(sc.key, []), {}, 0
+    ct = sc.cue_times()
+    for cid in sorted(spec, key=lambda i: ct[i]):
+        if spec[cid][2] is None:
+            out[cid] = slots[k % len(slots)]
+            k += 1
+    return out
+
+
+def beat_box(c: Canvas, text: str, px: int, kind: str) -> tuple[float, float]:
+    from PySide6.QtGui import QFontMetricsF
+    if kind == "word":
+        px = 150
+    fm = QFontMetricsF(c.font(px, True))
+    return fm.horizontalAdvance(text) + (px * 2.6 if kind != "word" else px * 0.2), (px * 1.8 if kind != "word" else px * 1.3)
+
+
+def draw_beats(c: Canvas, r: "Renderer", sc: Scene, t: float) -> None:
+    """Every beat of ``sc`` alive at time ``t``: pop in (with a ring), hold, shrink out."""
+    from PySide6.QtCore import QPointF, QRectF
+    from PySide6.QtGui import QPen
+    spec = BEATS.get(sc.key, {})
+    if not spec:
+        return
+    ct, slots = sc.cue_times(), beat_slots(sc)
+    for cid, (kind, col, pos) in spec.items():
+        age = t - ct[cid]
+        if age < 0 or age > BEAT_LIFE:
+            continue
+        pin, pout = ease_back(prog(age, 0.0, 0.38)), 1 - ease(prog(age, BEAT_LIFE - 0.4, BEAT_LIFE))
+        a = clamp(pin * 1.2) * pout
+        colour = T[col]
+        n = beat_n(r.f, cid)
+        if kind == "frame":
+            x, y, w, h = FRAMES[sc.key][pos]
+            pulse = 1 + 0.015 * math.sin(age * 9)
+            grow = 14 * (1 - ease_out(prog(age, 0, 0.3))) + 3 * math.sin(age * 9)
+            c.p.setBrush(qc(colour, 0.0))
+            c.p.setPen(QPen(qc(colour, a), 9))
+            c.p.drawRoundedRect(QRectF(x - grow, y - grow, w + 2 * grow, h + 2 * grow), 30, 30)
+            c.log.append({"beat": cid, "box": (x, y, w, h)})
+            continue
+        label = BEAT_TEXT[LANG][cid]
+        shown = label.format(n=n) if n is not None else label
+        if kind == "count":
+            shown = label.format(n=round(n * ease_out(prog(age, 0.0, 1.1))))
+        full = label.format(n=n) if n is not None else label
+        px = 150 if kind == "word" else 42
+        bw, bh = beat_box(c, full, 38, kind)
+        x, y = pos if pos is not None and not isinstance(pos, str) else slots[cid]
+        x = clamp(x, 40 + bw / 2, W - 40 - bw / 2)
+        scale = max(0.01, pin) * (1 + 0.04 * math.sin(age * 8) * (1 - prog(age, 0, 1)))
+        p = c.p
+        p.save()
+        p.translate(QPointF(x, y))
+        p.scale(scale, scale)
+        p.rotate(-3 * (1 - ease_out(prog(age, 0, 0.5))))
+        p.translate(QPointF(-x, -y))
+        if kind == "word":
+            from PySide6.QtCore import Qt
+            p.setFont(c.font(px, True))
+            from PySide6.QtGui import QFontMetricsF
+            fm = QFontMetricsF(c.font(px, True))
+            cx0 = x - fm.horizontalAdvance(shown) / 2
+            for i, ch in enumerate(shown):
+                drop = ease_back(prog(age, 0.06 * i, 0.06 * i + 0.4))
+                p.setPen(qc(colour, a * clamp(drop * 2)))
+                p.drawText(QPointF(cx0, y + px * 0.35 + 60 * (1 - drop)), ch)
+                cx0 += fm.horizontalAdvance(ch)
+        else:
+            ring = prog(age, 0.0, 0.5)
+            if ring < 1:
+                p.setBrush(qc(colour, 0.0))
+                p.setPen(QPen(qc(colour, 0.6 * (1 - ring) * pout), 5))
+                p.drawEllipse(QPointF(x, y), bw / 2 * (0.6 + 0.9 * ring), bh / 2 * (0.6 + 0.9 * ring))
+            c.card(x - bw / 2, y - bh / 2, bw, bh, a, radius=bh / 2)
+            p.setBrush(qc(colour, a))
+            p.setPen(QPen(qc(colour, 0.0), 0))
+            p.drawEllipse(QPointF(x - bw / 2 + bh * 0.5, y), bh * 0.17, bh * 0.17)
+            c.text(x - bw / 2 + bh * 0.8, y - bh / 2, bw - bh * 1.1, bh, shown, 38, T["fg_strong"], bold=True,
+                   align="left", alpha=a)
+        p.restore()
+        c.log.append({"beat": cid, "box": (x - bw / 2, y - bh / 2, bw, bh), "label": shown, "n": n})
+
+
+def ambient(c: Canvas, t: float) -> None:
+    """Soft drifting dots behind every scene, so no frame is ever still."""
+    from PySide6.QtCore import QPointF
+    c.p.setPen(qc(T["card"], 0.0))
+    for i, col in enumerate(("primary", "pink", "orange", "cyan", "violet", "yellow") * 3):
+        x = (W * ((i * 0.137 + 0.05 * t * (1 + i % 3) * 0.2) % 1.0))
+        y = H * (0.15 + 0.75 * ((i * 0.311) % 1.0)) + 40 * math.sin(t * 0.8 + i)
+        c.p.setBrush(qc(T[col], 0.10))
+        c.p.drawEllipse(QPointF(x, y), 26 + 14 * (i % 3), 26 + 14 * (i % 3))
+
+
+def wipe(c: Canvas, t: float) -> None:
+    """A coloured band sweeping across as a scene starts: a transition instead of a bare fade."""
+    k = prog(t, 0.0, 0.55)
+    if k >= 1:
+        return
+    x = -700 + (W + 1400) * ease(k)
+    for i, col in enumerate(("primary", "pink", "orange")):
+        c.p.fillRect(int(x - 80 * i), 0, 120, H, qc(T[col], 0.85 * (1 - k)))
+
+
 # ----------------------------------------------------------------------------------------------- scenes
 
 class Renderer:
@@ -718,12 +941,15 @@ class Renderer:
         from PySide6.QtGui import QImage
         img = self.bg.copy()
         c = Canvas(img, log)
+        ambient(c, t)
         getattr(self, f"scene_{sc.key}")(c, sc, t)
+        draw_beats(c, self, sc, t)
         fade = min(ease(prog(t, 0.0, FADE)), 1.0 if sc.key == "card" else ease(prog(sc.duration - t, 0.0, FADE)))
         if fade < 1.0:
             c.p.setOpacity(1.0 - fade)
             c.p.drawImage(0, 0, self.bg)
             c.p.setOpacity(1.0)
+        wipe(c, t)
         bar = clamp(t / sc.speech_end)                       # the scene's progress line: never a still screen
         c.p.fillRect(0, H - 14, W, 14, qc(T["border"], 0.9))
         c.p.fillRect(0, H - 14, int(W * bar), 14, qc(T["primary"]))
