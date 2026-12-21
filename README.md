@@ -354,6 +354,14 @@ powershell -ExecutionPolicy Bypass -File packaging/test_installer.ps1 # sessiz k
 ```
 
 Derleme için PyInstaller ve Inno Setup 6 gerekir (`winget install --id JRSoftware.InnoSetup -e --scope user`).
+Sürümün derlendiği ortam `packaging/requirements-build.txt` dosyasında birebir sabitlenmiştir (Python 3.13):
+
+```
+py -3.13 -m venv <dizin>
+<dizin>\Scripts\python -m pip install -r packaging/requirements-build.txt
+$env:PATH = "<dizin>\Scripts;" + $env:PATH    # build.ps1'den önce, PowerShell'de
+```
+
 `Doemetry.exe --selftest sonuc.json` örnek iş akışını kurulu programın içinde çalıştırıp komut
 satırı sonuçlarıyla karşılaştırır.
 
@@ -825,6 +833,14 @@ powershell -ExecutionPolicy Bypass -File packaging/test_installer.ps1 # silent i
 ```
 
 Building needs PyInstaller and Inno Setup 6 (`winget install --id JRSoftware.InnoSetup -e --scope user`).
+The environment a release is built in is pinned exactly in `packaging/requirements-build.txt` (Python 3.13):
+
+```
+py -3.13 -m venv <dir>
+<dir>\Scripts\python -m pip install -r packaging/requirements-build.txt
+$env:PATH = "<dir>\Scripts;" + $env:PATH    # before build.ps1, in PowerShell
+```
+
 `Doemetry.exe --selftest out.json` runs the example workflow inside the installed program and
 compares it with the CLI path.
 

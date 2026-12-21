@@ -3,7 +3,8 @@
 #   powershell -ExecutionPolicy Bypass -File packaging\build.ps1 [-Version 2.2.0] [-SkipSelfTest]
 #
 # Output: dist\Doemetry-Setup-<version>.exe
-# Needs:  python with PySide6, matplotlib, openpyxl, numpy, scipy, pyinstaller;
+# Needs:  python 3.13 with packaging\requirements-build.txt (exact pins: PySide6, matplotlib,
+#         openpyxl, numpy, scipy, pyinstaller, ...) first on PATH; see that file for the venv;
 #         Inno Setup 6 (winget install --id JRSoftware.InnoSetup -e --scope user).
 param(
     [string]$Version = "",

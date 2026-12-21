@@ -54,6 +54,17 @@ powershell -ExecutionPolicy Bypass -File packaging/test_installer.ps1 # silent i
 ```
 `build.ps1` fails if the frozen `Doemetry.exe --selftest` does not reproduce the CLI results.
 
+Build environment: this machine has no ready Python with the deps by default (no system Python has
+PySide6/matplotlib/pyinstaller). The release env is pinned in `packaging/requirements-build.txt`
+(Python 3.13); create it once and put it first on PATH before the gate and `build.ps1`:
+```
+py -3.13 -m venv <dir>
+<dir>\Scripts\python -m pip install -r packaging/requirements-build.txt
+$env:PATH = "<dir>\Scripts;" + $env:PATH
+```
+In a sandboxed run pytest cannot write `%TEMP%\pytest-of-<user>`: pass `--basetemp=<writable dir>`.
+The full suite takes about 25 minutes; iterate on targeted tests and run it once at the end.
+
 ## Git
 - Branch per change, conventional English commits with a body (why, what was rejected, what
   was left undone), one logical group per commit.
