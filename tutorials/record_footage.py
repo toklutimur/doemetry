@@ -39,6 +39,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import math
+import re
 import time
 import urllib.request
 from dataclasses import dataclass, field
@@ -74,6 +76,7 @@ def _load(name: str, path: Path):
 
 script = _load("footage_script", TUT / "footage_script.py")
 PHASES, NARRATION = script.PHASES, script.NARRATION
+cues = _load("tutorial_cues", TUT / "cues.py")
 
 
 def set_lang(lang: str) -> None:
@@ -285,6 +288,9 @@ class Stage:
         if not fast:
             self.pos = QPointF(geometry.center())
         self.facts: dict = {}
+        self.callouts: list[Callout] = []   # narration callouts over the UI (grab and screen mode; ``paint_callouts``)
+        if self.overlay is not None:
+            self.overlay.extra = self.paint_callouts
 
     # time ----------------------------------------------------------------------------------------------------
     def now(self) -> float:
@@ -300,6 +306,8 @@ class Stage:
             self.ticks += 1
             self.vt += 1.0 / FPS
         else:
+            if self.overlay is not None and self.callouts:
+                self.overlay.w.update()
             time.sleep(0.008)
 
     def wait(self, seconds: float) -> None:
@@ -367,6 +375,7 @@ class Stage:
         from PySide6.QtGui import QPainter
         img = self._shot.copy()
         p = QPainter(img)
+        self.paint_callouts(p)
         draw_cursor(p, self.pos - self.geometry.topLeft(), self.ripple_t)
         p.end()
         assert img.bytesPerLine() == 4 * img.width()
@@ -440,8 +449,12 @@ class Stage:
         self.wait(0.25 * self.pace)
 
     def place_dialog(self, dlg) -> None:
-        """Show the wizard dialog centred on the recorded screen (frameless and on top when the screen is real)."""
+        """Show the wizard dialog centred on the recorded screen (frameless and on top when the screen is real). The
+        dry run lays it out at the origin too, so the callout targets have a geometry to be checked against."""
         if self.fast:
+            dlg.setGeometry(0, 0, 1500, 900)
+            dlg.show()
+            self.settle()
             return
         from PySide6.QtCore import Qt
         w, h, g = 1500, 900, self.geometry
@@ -477,10 +490,13 @@ class CursorOverlay:
         class W(QWidget):
             def paintEvent(self, _):
                 p = QPainter(self)
+                if outer.extra is not None:
+                    outer.extra(p)
                 draw_cursor(p, outer.at, outer.ripple)
                 p.end()
 
         self.ripple = None
+        self.extra = None      # ``Stage.paint_callouts``: painted under the cursor
         self.at = QPointF(0, 0)
         self.geometry = geometry
         self.w = W(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowTransparentForInput
@@ -505,6 +521,302 @@ class CursorOverlay:
     def close(self) -> None:
         self.w.close()
 
+
+
+# ----------------------------------------------------------------------------------------------- narration callouts
+# A callout is a pulsing outline (and a label with a pointer) over the widget the narration is naming at that
+# moment. ``cues.APP_CUES`` says which word brings which callout; ``TARGETS`` finds the widget; the callout
+# shows from the spoken word on (or from the moment its widget is on screen, if that is later) for ``life`` seconds.
+
+@dataclass
+class Callout:
+    id: str
+    phase: str
+    target: str
+    label: str
+    t0: float            # clock moment of the spoken word (``Stage.now``)
+    life: float
+    shown_at: float | None = None
+    rects: list = field(default_factory=list)   # global QRects while shown
+
+
+def _qrect_of(widget):
+    from PySide6.QtCore import QPoint, QRect
+    if widget is None or not widget.isVisible() or widget.width() <= 0 or widget.height() <= 0:
+        return None
+    return QRect(widget.mapToGlobal(QPoint(0, 0)), widget.size())
+
+
+def _cells(view, rows, cols):
+    """One global rect per row over the columns ``cols`` of a table/tree view, clipped to what is on screen.
+    Returns (rects, bounds)."""
+    from PySide6.QtCore import QRect
+    vp = view.viewport()
+    bounds = _qrect_of(vp)
+    if bounds is None:
+        return [], None
+    model, rects = view.model(), []
+    for r in rows:
+        if not 0 <= r < model.rowCount():
+            continue
+        cs = [c for c in cols if 0 <= c < model.columnCount()]
+        if not cs:
+            continue
+        u = QRect()
+        for c in cs:
+            u = u.united(view.visualRect(model.index(r, c)))
+        u = u.intersected(vp.rect())
+        if u.width() > 4 and u.height() > 4:
+            rects.append(QRect(vp.mapToGlobal(u.topLeft()), u.size()))
+    return rects, bounds
+
+
+def _whole(widget):
+    """The widget's global rect, clipped to every scroll-area viewport and the window above it."""
+    from PySide6.QtWidgets import QAbstractScrollArea
+    r = _qrect_of(widget)
+    if r is None:
+        return [], None
+    p = widget.parentWidget()
+    while p is not None:
+        if isinstance(p, QAbstractScrollArea):
+            vp = _qrect_of(p.viewport())
+            r = r.intersected(vp) if vp else r
+        p = p.parentWidget()
+    r = r.intersected(_qrect_of(widget.window()) or r)
+    return ([r] if r.width() > 4 and r.height() > 4 else []), r
+
+
+def row_of(run, rec) -> int | None:
+    """Worksheet row of the data record ``rec`` (the design is matched on the factor values, as the fill step does)."""
+    from doe_gui.pages.worksheet_page import WorksheetPage
+    ws = run.win.page(WorksheetPage)
+    names = [x["name"] for x in run.design["factors"]]
+    for r, row in enumerate(ws.rows):
+        if all(_same(row.get(n), rec[n]) for n in names):
+            return r
+    return None
+
+
+def target_rects(run, key: str):
+    """(rects, bounds): the global rects of the widget ``key`` names now (empty while it is not on screen)."""
+    from doe_gui.pages.analysis_page import AnalysisPage
+    from doe_gui.pages.optimize_page import OptimizePage
+    from doe_gui.pages.worksheet_page import WorksheetPage
+    win, wiz = run.win, run.wiz
+    resp = [r for r in run.fit["responses"] if r not in run.fit.get("derived", {})]
+    try:
+        if key == "project_tree":
+            return _whole(win.tree)
+        if wiz is not None and key == "wizard":
+            return _whole(wiz)
+        if wiz is not None and key == "tiles":
+            rs = [x for x in (_qrect_of(t) for t in wiz.tiles.values()) if x]
+            u = rs[0] if rs else None
+            for x in rs[1:]:
+                u = u.united(x)
+            return ([u] if u else []), u
+        if wiz is not None and key == "tile_goal":
+            return _whole(wiz.tiles[OBJECTIVE.get(run.key, "rsm")])
+        if wiz is not None and key.startswith("resp_"):
+            t = wiz.responses.table
+            n = len(run.fit["responses"])
+            if key == "resp_table":
+                return _whole(t)
+            if key == "resp_goals":
+                return _cells(t, range(n), [4])
+            return _cells(t, [int(key[-1])], range(0, 8))
+        if wiz is not None and key.startswith("fac_range"):
+            return _cells(wiz.factors.table, [int(key[-1])], [4])
+        if wiz is not None and key == "cand_table":
+            return _whole(wiz.table)
+        if wiz is not None and key == "cand_pick":
+            it = wiz.table.currentItem()
+            if it is None:
+                return [], None
+            from PySide6.QtCore import QRect
+            vp = wiz.table.viewport()   # the picked item is a child row: ask the view, not the top-level index
+            u = wiz.table.visualItemRect(it).intersected(vp.rect())
+            if u.width() <= 4 or u.height() <= 4:
+                return [], _qrect_of(vp)
+            return [QRect(vp.mapToGlobal(u.topLeft()), u.size())], _qrect_of(vp)
+        if wiz is not None and key == "centre_spin":
+            return _whole(wiz.center_spin)
+        if wiz is not None and key == "design_summary":
+            return _whole(wiz.summary)
+        if key.startswith("ws_"):
+            ws = win.page(WorksheetPage)
+            if not ws.isVisible():
+                return [], None
+            t, cols = ws.table, ws.columns
+            col = lambda n: cols.index(n) if n in cols else -1   # noqa: E731
+            if key == "ws_table":
+                return _whole(t)
+            if key == "ws_responses":
+                return _cells(t, range(len(ws.rows)), [col(n) for n in resp])
+            if key == "ws_row":
+                return _cells(t, [1], range(len(cols)))
+            if key == "ws_runorder":
+                return _cells(t, range(len(ws.rows)), [col("run_order")])
+            if key in ("ws_flat", "ws_tall"):
+                last = resp[-1]
+                pick = (min if key == "ws_flat" else max)(run.data, key=lambda d: float(d[last]))
+                got = _cells(t, [row_of(run, pick)], [col(last)])
+                # a row scrolled out of the sheet's viewport: point at the whole column instead
+                return got if got[0] else _cells(t, range(len(ws.rows)), [col(last)])
+            centre = [row_of(run, d) for d in run.data if d.get("run_type") == "centre"]
+            if key == "ws_centre_rows":
+                return _cells(t, centre, [col(x["name"]) for x in run.design["factors"]])
+            if key == "ws_centre_resp":
+                return _cells(t, centre, [col(n) for n in resp])
+            if key == "ws_some_row":
+                return _cells(t, [6], range(len(cols)))
+        if key in ("fit_btn", "terms_table", "r2_table"):
+            page = win.page(AnalysisPage)
+            if key == "fit_btn":
+                return _whole(page.fit_btn)
+            # the tables sit on the hidden diagnostics tab: while it is not shown, point at what is on screen
+            # (the Pareto chart ranks the terms, the status bar carries R2)
+            chain = ((page.refine_table, page.pareto_canvas, page.tabs) if key == "terms_table"
+                     else (page.summary_table, win.status_fit))
+            for w in chain:
+                got = _whole(w)
+                if got[0]:
+                    return got
+            return [], None
+        if key in ("opt_btn", "goal_table", "opt_charts", "best_table") or key.startswith("best_row"):
+            page = win.page(OptimizePage)
+            if key.startswith("best_row"):
+                t = page.best_table
+                return _cells(t, [int(key[-1])], range(t.columnCount()))
+            return _whole({"opt_btn": page.opt_btn, "goal_table": page.goal_table, "opt_charts": page.plot_tabs,
+                           "best_table": page.best_table}[key])
+    except (AttributeError, IndexError, KeyError, ValueError, RuntimeError):
+        return [], None
+    return [], None
+
+
+def callout_label(run, key: str) -> str:
+    """The label text of ``key`` (``cues.LABELS``) with the scenario's numbers filled in: ranges and runs from the
+    scenario files, the optimum from what the app itself shows."""
+    vals: dict = {"runs": len(run.design_csv), "centre": run.design["design"].get("center_points", 0)}
+    for f in run.design["factors"]:
+        vals[f"{f['name']}_low"], vals[f"{f['name']}_high"] = f["low"], f["high"]
+    best = run.facts.get("best") or {}
+    for f in run.design["factors"]:
+        if f["name"] in best and best[f["name"]]:
+            v = best[f["name"]][0]
+            vals[f"best_{f['name']}"] = v if isinstance(v, str) else f"{v:g}"
+    summ = run.facts.get("summary") or []
+    vals["r2"] = " / ".join(sorted({c for row in summ for c in row if re.fullmatch(r"0[.,]9\d*", c)}, reverse=True)) or "–"
+    return cues.LABELS[LANG][key].format_map(_Keep(vals))
+
+
+class _Keep(dict):
+    def __missing__(self, k):
+        return "{" + k + "}"
+
+
+def schedule_callouts(run, step: "Step", phase_start: float, durs: list[float], timing: "Timing") -> list[Callout]:
+    """Register the phase's callouts with their moments (the spoken word, from the real sentence durations)."""
+    out = []
+    if run.key != script.EXPLAINER_KEY:   # only the general-audience video carries callouts
+        return out
+    for c in cues.APP_CUES.get(step.phase, []):
+        if c.sent >= len(step.sentences):
+            continue
+        starts, t = [], phase_start
+        for d in durs:
+            starts.append(t)
+            t += d + GAP
+        t0 = cues.moment(starts[c.sent], durs[c.sent], step.sentences[c.sent], c.anchor(LANG)) + c.delay
+        timing.cues.append({"phase": step.phase, "id": c.id, "t0": t0, "sent": c.sent,
+                            "start": starts[c.sent], "end": starts[c.sent] + durs[c.sent]})
+        out.append(Callout(c.id, step.phase, c.target, c.label, t0, c.life))
+    run.st.callouts.extend(out)
+    return out
+
+
+def probe_callouts(run, pending: list[Callout], timing: "Timing") -> None:
+    """Dry run: resolve every callout whose widget is on screen now (before and after each act), and log the rects."""
+    for co in pending:
+        if co.shown_at is not None:
+            continue
+        rects, bounds = target_rects(run, co.target)
+        if rects:
+            co.shown_at = 0.0
+            timing.callouts.append({"phase": co.phase, "id": co.id, "target": co.target,
+                                    "label": callout_label(run, co.label),
+                                    "rects": [(r.x(), r.y(), r.width(), r.height()) for r in rects],
+                                    "bounds": (bounds.x(), bounds.y(), bounds.width(), bounds.height())})
+
+
+COLOURS = ("#e11d74", "#ff7a1a", "#7c3aed", "#0891b2")
+
+
+def _paint_callouts(self, painter) -> None:
+    """Pulsing outlines + labels of the callouts alive now (``Stage.paint_callouts``)."""
+    from PySide6.QtCore import QPointF, QRectF, Qt
+    from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPen, QPolygonF
+    if not self.callouts or self.fast or self.geometry is None or getattr(self, "run", None) is None:
+        return
+    now, origin = self.now(), self.geometry.topLeft()
+    painter.setRenderHint(painter.RenderHint.Antialiasing)
+    for i, co in enumerate(self.callouts):
+        if now < co.t0 or now > co.t0 + co.life + 6.0:
+            continue
+        rects, _ = target_rects(self.run, co.target)
+        if not rects:
+            continue
+        if co.shown_at is None:
+            co.shown_at = now
+        age = now - co.shown_at
+        if age > co.life:
+            continue
+        pop = min(1.0, age / 0.3)
+        fade = min(1.0, (co.life - age) / 0.35)
+        a = max(0.0, min(1.0, fade)) * pop
+        col = QColor(COLOURS[i % len(COLOURS)])
+        pulse = 3 * math.sin(age * 9) + 6 * (1 - pop)
+        for k, r in enumerate(rects):
+            q = QRectF(r.x() - origin.x() - pulse, r.y() - origin.y() - pulse, r.width() + 2 * pulse, r.height() + 2 * pulse)
+            fill = QColor(col)
+            fill.setAlphaF(0.12 * a)
+            painter.setBrush(fill)
+            pen = QPen(col, 5)
+            c2 = QColor(col)
+            c2.setAlphaF(a)
+            pen.setColor(c2)
+            painter.setPen(pen)
+            painter.drawRoundedRect(q, 8, 8)
+        label = callout_label(self.run, co.label)
+        f = QFont(self.win.font())
+        f.setPixelSize(26)
+        f.setBold(True)
+        fm = QFontMetricsF(f)
+        w, h = fm.horizontalAdvance(label) + 36, 46
+        r0 = rects[0]
+        gx, gy = r0.x() - origin.x(), r0.y() - origin.y()
+        top = gy - h - 18 - pulse >= 8
+        lx = min(max(8.0, gx), self.geometry.width() - w - 8)
+        ly = gy - h - 18 - pulse if top else min(gy + r0.height() + 18 + pulse, self.geometry.height() - h - 8)
+        painter.setPen(Qt.NoPen)
+        bg = QColor(col)
+        bg.setAlphaF(0.96 * a)
+        painter.setBrush(bg)
+        painter.drawRoundedRect(QRectF(lx, ly, w, h), 23, 23)
+        px = max(lx + 24, min(gx + 40, lx + w - 24))
+        tip = QPointF(px, gy - pulse - 2 if top else gy + r0.height() + pulse + 2)
+        base_y = ly + h - 1 if top else ly + 1
+        painter.drawPolygon(QPolygonF([QPointF(px - 12, base_y), QPointF(px + 12, base_y), tip]))
+        painter.setFont(f)
+        t = QColor("#ffffff")
+        t.setAlphaF(a)
+        painter.setPen(t)
+        painter.drawText(QRectF(lx, ly, w, h), int(Qt.AlignCenter), label)
+
+
+Stage.paint_callouts = _paint_callouts
 
 # ----------------------------------------------------------------------------------------------- the scenario steps
 
@@ -808,6 +1120,8 @@ class Timing:
     """Wall-clock moment (``time.time()``) at which each sentence started, with its duration."""
     sentences: list[tuple[float, str, float]] = field(default_factory=list)
     phases: list[str] = field(default_factory=list)
+    cues: list[dict] = field(default_factory=list)       # every callout cue: phase, id, moment, its sentence's window
+    callouts: list[dict] = field(default_factory=list)   # dry run: the rects each callout resolved to (global)
 
 
 def run_steps(run: Run, steps: list[Step], duration_of: Callable[[str], float], timing: Timing | None = None) -> Timing:
@@ -826,8 +1140,14 @@ def run_steps(run: Run, steps: list[Step], duration_of: Callable[[str], float], 
             offset += dur + GAP
         slot = total / max(1, len(step.acts))
         st.pace = min(1.0, max(0.3, slot / ACT_NATURAL))   # a phase with many acts and little speech moves faster
+        st.run = run
+        pending = schedule_callouts(run, step, phase_start, durs, timing)
+        if st.fast:
+            probe_callouts(run, pending, timing)
         for i, act in enumerate(step.acts):
             act(slot)
+            if st.fast:
+                probe_callouts(run, pending, timing)
             if not st.fast:
                 st.drift(max(0.0, phase_start + slot * (i + 1) - st.now()))
         if not st.fast:
@@ -1192,7 +1512,8 @@ def main(argv=None) -> int:
     for name in chosen:
         if a.dry_run:
             facts, timing = run_scenario(found[name], True)
-            dumped[name] = {"facts": facts, "phases": timing.phases, "sentences": [t for _, t, _ in timing.sentences]}
+            dumped[name] = {"facts": facts, "phases": timing.phases, "sentences": [t for _, t, _ in timing.sentences],
+                            "cues": timing.cues, "callouts": timing.callouts}
             if key_of(name) == script.EXPLAINER_KEY:
                 dumped[name]["explainer"] = ex = explainer_dry_run(found[name])
                 print(f"{name}: explainer dry run ok, {len(ex['scenes'])} scenes, {ex['rendered']} frames rendered")

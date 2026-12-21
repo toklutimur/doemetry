@@ -577,3 +577,38 @@ def test_idle_time_is_filled_with_cursor_movement_not_a_still_screen():
 def test_temp_settings_pin_the_default_theme(tmp_path):
     src = (TUT / "record_footage.py").read_text(encoding="utf-8")
     assert 'settings.setValue("theme", "vivid")' in src
+
+
+# ------------------------------------------------------------------------- narration callouts over the app (09_cake)
+
+def test_every_app_cue_is_scheduled_inside_its_sentence(dry):
+    """Each ``APP_CUES`` cue gets a moment inside the sentence that says its words (EN and TR)."""
+    got = {c["id"]: c for c in dry["09_cake"]["cues"]}
+    want = [c for cs in rf.cues.APP_CUES.values() for c in cs]
+    assert sorted(got) == sorted(c.id for c in want) and len(want) >= 30
+    for c in want:
+        g = got[c.id]
+        assert g["start"] <= g["t0"] <= g["end"] + 1.0, (dry.lang, c.id)
+
+
+def test_every_callout_lands_on_a_visible_widget_inside_its_bounds(dry):
+    shown = {c["id"]: c for c in dry["09_cake"]["callouts"]}
+    missing = [c.id for cs in rf.cues.APP_CUES.values() for c in cs if c.id not in shown]
+    assert not missing, (dry.lang, missing)
+    for cid, c in shown.items():
+        bx, by, bw, bh = c["bounds"]
+        assert c["rects"], cid
+        for x, y, w, h in c["rects"]:
+            assert w > 4 and h > 4 and bx <= x and by <= y and x + w <= bx + bw and y + h <= by + bh, (cid, c)
+            assert x >= 0 and y >= 0, (cid, c)
+
+
+def test_callout_labels_carry_the_scenario_numbers(dry):
+    shown = {c["id"]: c["label"] for c in dry["09_cake"]["callouts"]}
+    assert all("{" not in v and "}" not in v for v in shown.values())
+    design = json.loads((TUT / "09_cake" / "design.json").read_text(encoding="utf-8"))
+    for f, cid in zip(design["factors"], ("f_sugar", "f_butter", "f_oven", "f_bake")):
+        assert f"{f['low']:g}" in shown[cid] and f"{f['high']:g}" in shown[cid], cid
+    best = dry["09_cake"]["facts"]["best"]
+    for name, cid in (("Sugar", "o_sugar"), ("Butter", "o_butter"), ("OvenTemp", "o_oven"), ("BakeTime", "o_bake")):
+        assert best[name][0].replace(",", ".") .rstrip("0").rstrip(".") in shown[cid].replace(",", "."), (cid, shown[cid])
