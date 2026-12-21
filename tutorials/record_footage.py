@@ -1013,19 +1013,38 @@ def _paint_callouts(self, painter) -> None:
         painter.drawText(box, int(Qt.AlignCenter), label)
 
 
-def _reveal_callouts(self) -> None:
-    """A callout that is due but not shown yet may name worksheet rows scrolled out of view: scroll them in, once,
-    so the outline can appear (the fill step scrolls the sheet back to the cell it types in)."""
+def _live_row_callouts(self) -> list:
+    """The worksheet row callouts due now and not yet over (the ones whose rows must stay on screen)."""
     if not self.callouts or self.fast or getattr(self, "run", None) is None:
-        return
+        return []
     now = self.now()
-    for co in self.callouts:
-        if co.shown_at is None and co.target.startswith("ws_") and co.t0 <= now <= co.t0 + co.life + 6.0:
-            resolve_target(self.run, co.target, reveal=True)
+    return [co for co in self.callouts if co.target.startswith("ws_") and co.t0 <= now <= co.t0 + co.life + 6.0
+            and (co.shown_at is None or now - co.shown_at <= co.life)]
+
+
+def _reveal_callouts(self) -> None:
+    """A due row callout may name worksheet rows scrolled out of view (the 1080p sheet shows about 16 of 27 rows):
+    keep them scrolled in while the callout lives, so the outline appears and stays."""
+    for co in self.live_row_callouts():
+        resolve_target(self.run, co.target, reveal=True)
+
+
+def _hold_for_callouts(self, table, row: int, col: int, limit: float = 4.0) -> None:
+    """The fill step waits here while a live row callout keeps the sheet away from the cell it is about to type
+    (typing would scroll the outlined rows out again); at most ``limit`` seconds, the fill's pacing catches up."""
+    end = self.now() + limit
+    while self.live_row_callouts() and self.now() < end:
+        self.reveal_callouts()
+        vis = table.visualRect(table.model().index(row, col))
+        if table.viewport().rect().contains(vis):
+            return
+        self.tick()
 
 
 Stage.paint_callouts = _paint_callouts
 Stage.reveal_callouts = _reveal_callouts
+Stage.live_row_callouts = _live_row_callouts
+Stage.hold_for_callouts = _hold_for_callouts
 
 # ----------------------------------------------------------------------------------------------- the scenario steps
 
@@ -1222,17 +1241,18 @@ def build_steps(run: Run) -> list[Step]:
             run.facts["unmatched_rows"] = sum(1 for _, rec in order if rec is None)
             run.facts["unmatched_data"] = len(todo)
             per = max(0.0, (budget - 1.0) / max(1, len(order)))
-            for r, rec in order:
+            start = st.now()
+            for k, (r, rec) in enumerate(order):
                 if rec is None:
                     continue
-                t0 = st.now()
                 for name in resp:
                     c = ws.columns.index(name)
+                    st.hold_for_callouts(ws.table, r, c)
                     st.goto(st.cell_point(ws.table, r, c), min(0.3, per))
                     ws.edit_cell(r, c, rec[name])
                     st.settle(4)
-                if not st.fast:
-                    st.wait(max(0.0, per - (st.now() - t0)))
+                if not st.fast:   # paced against the start, so a hold for a callout is made up by the rows after it
+                    st.wait(max(0.0, start + (k + 1) * per - st.now()))
             st.settle()
             run.facts["design_matches"] = run.facts["unmatched_rows"] == 0 and run.facts["unmatched_data"] == 0
 

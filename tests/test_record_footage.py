@@ -691,6 +691,33 @@ def test_row_callouts_scroll_their_rows_into_view():
     t.close()
 
 
+def test_the_fill_holds_while_a_row_callout_needs_other_rows():
+    """The fill step types row by row and would scroll the outlined centre rows out again: it waits while a live
+    row callout keeps the sheet on rows that do not include its cell, and goes on at once when the cell is in view."""
+    import types
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication, QTableWidget
+    app = QApplication.instance() or QApplication([])
+    t = QTableWidget(30, 3)
+    t.resize(300, 200)
+    t.show()
+    app.processEvents()
+    clock = {"t": 0.0, "ticks": 0}
+    st = types.SimpleNamespace(
+        now=lambda: clock["t"],
+        live_row_callouts=lambda: ["w_same"] if clock["t"] < 2.0 else [],
+        reveal_callouts=lambda: rf._cells(t, [24, 25, 26], [0], reveal=True),
+        tick=lambda: (clock.__setitem__("t", clock["t"] + 0.5), clock.__setitem__("ticks", clock["ticks"] + 1)))
+    rf._hold_for_callouts(st, t, 25, 0)            # the cell is among the revealed rows: no wait
+    assert clock["ticks"] == 0
+    rf._hold_for_callouts(st, t, 2, 0)             # row 2 cannot share the view with rows 24-26: wait out the callout
+    assert clock["ticks"] == 4 and clock["t"] == 2.0
+    clock["t"] = 0.0
+    rf._hold_for_callouts(st, t, 2, 0, limit=1.0)  # never longer than the limit
+    assert clock["t"] == 1.0
+    t.close()
+
+
 def test_r2_callout_shows_the_r2_column_only(dry):
     """The R2 chip carries exactly the R2 column of the fit summary (one value per response), not R2adj, Q2, validity
     or reproducibility, which sit in the same table."""
