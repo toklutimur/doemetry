@@ -298,6 +298,7 @@ class Stage:
 
     def tick(self) -> None:
         """One frame of waiting."""
+        self.reveal_callouts()
         self.app.processEvents()
         if self.sink is not None:
             if self.ticks % 2 == 0 or self._shot is None:   # the widgets at 15 Hz, the cursor at 30 Hz
@@ -559,13 +560,20 @@ def _qrect_of(widget):
     return QRect(widget.mapToGlobal(QPoint(0, 0)), widget.size())
 
 
-def _cells(view, rows, cols) -> Target:
-    """One global rect per row over the columns ``cols`` of a table/tree view, clipped to what is on screen."""
+def _cells(view, rows, cols, reveal: bool = False) -> Target:
+    """One global rect per row over the columns ``cols`` of a table/tree view, clipped to what is on screen.
+    ``reveal``: first scroll the view so the rows are on screen (the recording calls this when the callout is due)."""
     from PySide6.QtCore import QRect
     vp = view.viewport()
     if _qrect_of(vp) is None:
         return Target([], vp, view)
     model, rects = view.model(), []
+    if reveal:
+        ok = [r for r in rows if r is not None and 0 <= r < model.rowCount()]
+        cs = [c for c in cols if 0 <= c < model.columnCount()]
+        if ok and cs:
+            view.scrollTo(model.index(max(ok), cs[0]))   # the last row, then the first: both end up in view
+            view.scrollTo(model.index(min(ok), cs[0]))
     for r in rows:
         if r is None or not 0 <= r < model.rowCount():
             continue
@@ -626,8 +634,9 @@ def range_typed(text: str, fac: dict) -> bool:
     return nums == [float(fac["low"]), float(fac["high"])]
 
 
-def resolve_target(run, key: str) -> Target:
-    """The widget ``key`` names now (empty rects while it is not on screen, or not filled in yet)."""
+def resolve_target(run, key: str, reveal: bool = False) -> Target:
+    """The widget ``key`` names now (empty rects while it is not on screen, or not filled in yet). ``reveal``: scroll
+    the worksheet to the rows a row callout names (they may lie below the visible part of the sheet)."""
     from doe_gui.pages.analysis_page import AnalysisPage
     from doe_gui.pages.optimize_page import OptimizePage
     from doe_gui.pages.worksheet_page import WorksheetPage
@@ -692,24 +701,24 @@ def resolve_target(run, key: str) -> Target:
             if key == "ws_responses":
                 return _cells(t, range(len(ws.rows)), [col(n) for n in resp])
             if key == "ws_row":
-                return _cells(t, [1], range(len(cols)))
+                return _cells(t, [1], range(len(cols)), reveal)
             if key == "ws_runorder":
                 return _cells(t, range(len(ws.rows)), [col("run_order")])
             if key in ("ws_flat", "ws_tall"):
                 last = resp[-1]
                 pick = (min if key == "ws_flat" else max)(run.data, key=lambda d: float(d[last]))
-                got = _cells(t, [row_of(run, pick)], [col(last)])
+                got = _cells(t, [row_of(run, pick)], [col(last)], reveal)
                 # a row scrolled out of the sheet's viewport: point at the whole column instead
                 return got if got.rects else _cells(t, range(len(ws.rows)), [col(last)])
             # every centre run of the sheet: the centre records share their factor values, so matching them one by
             # one (``row_of``) would land all three on the first centre row
             centre = [r for r, row in enumerate(ws.rows) if str(row.get("run_type", "")) == "centre"]
             if key == "ws_centre_rows":
-                return _cells(t, centre, [col(x["name"]) for x in run.design["factors"]])
+                return _cells(t, centre, [col(x["name"]) for x in run.design["factors"]], reveal)
             if key == "ws_centre_resp":
-                return _cells(t, centre, [col(n) for n in resp])
+                return _cells(t, centre, [col(n) for n in resp], reveal)
             if key == "ws_some_row":
-                return _cells(t, [6], range(len(cols)))
+                return _cells(t, [6], range(len(cols)), reveal)
         if key in ("fit_btn", "terms_table", "r2_table"):
             page = win.page(AnalysisPage)
             if key == "fit_btn":
@@ -1004,7 +1013,19 @@ def _paint_callouts(self, painter) -> None:
         painter.drawText(box, int(Qt.AlignCenter), label)
 
 
+def _reveal_callouts(self) -> None:
+    """A callout that is due but not shown yet may name worksheet rows scrolled out of view: scroll them in, once,
+    so the outline can appear (the fill step scrolls the sheet back to the cell it types in)."""
+    if not self.callouts or self.fast or getattr(self, "run", None) is None:
+        return
+    now = self.now()
+    for co in self.callouts:
+        if co.shown_at is None and co.target.startswith("ws_") and co.t0 <= now <= co.t0 + co.life + 6.0:
+            resolve_target(self.run, co.target, reveal=True)
+
+
 Stage.paint_callouts = _paint_callouts
+Stage.reveal_callouts = _reveal_callouts
 
 # ----------------------------------------------------------------------------------------------- the scenario steps
 

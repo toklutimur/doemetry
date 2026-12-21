@@ -675,6 +675,22 @@ def test_centre_callouts_mark_every_centre_run(dry):
         assert len(rows) == len(set(rows)) == n == 3, (cid, shown[cid]["cells"])
 
 
+def test_row_callouts_scroll_their_rows_into_view():
+    """In the 1080p recording the sheet shows about 16 of its 27 rows, and the centre runs sit at the bottom: the due
+    callout scrolls them in (``reveal``) instead of never showing. Known geometry: 30 rows, a 200 px high table."""
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication, QTableWidget
+    app = QApplication.instance() or QApplication([])
+    t = QTableWidget(30, 3)
+    t.resize(300, 200)
+    t.show()
+    app.processEvents()
+    assert rf._cells(t, [24, 25, 26], [0]).rects == []            # scrolled out: nothing to outline
+    got = rf._cells(t, [24, 25, 26], [0], reveal=True)
+    assert len(got.rects) == 3 and len({r.y() for r in got.rects}) == 3
+    t.close()
+
+
 def test_r2_callout_shows_the_r2_column_only(dry):
     """The R2 chip carries exactly the R2 column of the fit summary (one value per response), not R2adj, Q2, validity
     or reproducibility, which sit in the same table."""
