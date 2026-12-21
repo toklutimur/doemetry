@@ -588,19 +588,83 @@ def test_every_app_cue_is_scheduled_inside_its_sentence(dry):
     assert sorted(got) == sorted(c.id for c in want) and len(want) >= 30
     for c in want:
         g = got[c.id]
-        assert g["start"] <= g["t0"] <= g["end"] + 1.0, (dry.lang, c.id)
+        assert g["start"] <= g["t0"] <= g["end"], (dry.lang, c.id, g)
 
 
-def test_every_callout_lands_on_a_visible_widget_inside_its_bounds(dry):
+def _inside(inner, outer) -> bool:
+    x, y, w, h = inner
+    ox, oy, ow, oh = outer
+    return ox <= x and oy <= y and x + w <= ox + ow and y + h <= oy + oh
+
+
+def test_every_callout_lands_on_its_visible_widget(dry):
+    """Each outline lies inside the target widget's own (unclipped) geometry and inside its window, and the widget
+    really under the outline's centre is the target (or a child of it): not hidden behind another widget."""
     shown = {c["id"]: c for c in dry["09_cake"]["callouts"]}
     missing = [c.id for cs in rf.cues.APP_CUES.values() for c in cs if c.id not in shown]
     assert not missing, (dry.lang, missing)
     for cid, c in shown.items():
-        bx, by, bw, bh = c["bounds"]
-        assert c["rects"], cid
-        for x, y, w, h in c["rects"]:
-            assert w > 4 and h > 4 and bx <= x and by <= y and x + w <= bx + bw and y + h <= by + bh, (cid, c)
-            assert x >= 0 and y >= 0, (cid, c)
+        assert c["rects"] and c["on_target"], (cid, c)
+        for r in c["rects"]:
+            assert r[2] > 4 and r[3] > 4, (cid, c)
+            assert _inside(r, c["widget_rect"]) and _inside(r, c["window"]), (cid, c)
+
+
+def test_factor_range_callouts_wait_for_the_typed_range(dry):
+    """The range callout shows on the range cell of its own factor, once the range is typed in (not on an empty cell)."""
+    shown = {c["id"]: c for c in dry["09_cake"]["callouts"]}
+    design = json.loads((TUT / "09_cake" / "design.json").read_text(encoding="utf-8"))
+    for i, (f, cid) in enumerate(zip(design["factors"], ("f_sugar", "f_butter", "f_oven", "f_bake"))):
+        assert shown[cid]["cells"] == [[i, 4, f"{f['low']:g} \u2013 {f['high']:g}"]], (cid, shown[cid]["cells"])
+
+
+def test_chips_keep_clear_of_the_rows_and_headers_of_their_view(dry):
+    """The label chip never covers a row or a header of the table it points into (nor its own target), and stays on
+    the recorded screen; a table target always finds free space (no fallback placement)."""
+    from PySide6.QtCore import QRectF
+    for c in dry["09_cake"]["callouts"]:
+        chip = QRectF(*c["chip"])
+        assert _inside(c["chip"], c["screen"]), c
+        if c["view"] is None:
+            continue
+        assert c["rows"] and c["chip_how"] != "fallback", c
+        for o in c["rows"] + c["heads"] + c["rects"]:
+            assert not chip.intersects(QRectF(*o)), (c["id"], c["chip_how"], o)
+
+
+def test_place_chip_prefers_free_space_beside_the_rows():
+    """Known geometry: rows fill the left half of a 1000 x 600 view, a header on top. The chip of row 2 goes right of
+    the rows on row 2's line; with the rows over the full width it goes below the last row; with no room anywhere it
+    falls back."""
+    from PySide6.QtCore import QRect
+    screen = QRect(0, 0, 1000, 600)
+    rows = [QRect(0, 30 + 30 * i, 500, 30) for i in range(5)]
+    heads = [QRect(0, 0, 1000, 30)]
+    box, how = rf.place_chip([QRect(200, 90, 100, 30)], rows, heads, screen, 200, 46)
+    assert how == "right_of_rows" and box.left() == 518 and box.center().y() == 105
+    wide = [QRect(0, 30 + 30 * i, 1000, 30) for i in range(5)]
+    box, how = rf.place_chip([QRect(200, 90, 100, 30)], wide, heads, screen, 200, 46)
+    assert how == "below_rows" and box.top() == 198 and box.left() == 200
+    full = [QRect(0, 30 + 30 * i, 1000, 30) for i in range(19)]
+    box, how = rf.place_chip([QRect(200, 90, 100, 30)], full, heads, screen, 200, 46)
+    assert how == "fallback"
+
+
+def test_r2_callout_shows_the_r2_column_only(dry):
+    """The R2 chip carries exactly the R2 column of the fit summary (one value per response), not R2adj, Q2, validity
+    or reproducibility, which sit in the same table."""
+    d = dry["09_cake"]
+    head, rows = d["facts"]["summary_header"], d["facts"]["summary"]
+    c = head.index("R2")
+    want = rf.cues.LABELS[dry.lang]["r2"].format(r2=" / ".join(r[c] for r in rows))
+    got = next(x for x in d["callouts"] if x["id"] == "m_r2")
+    assert got["label"] == want and len(rows) == 2, (got["label"], want)
+    others = {r[k] for r in rows for k in range(2, 6)} - {r[c] for r in rows}
+    assert not any(o in got["label"] for o in others if o), got["label"]
+    if got["view"] is not None:   # the summary table is on screen: the outline sits on its R2 column
+        assert {cell[1] for cell in got["cells"]} == {got["r2_col"]}, got
+    else:                          # otherwise the status bar, which carries R2 of the shown response
+        assert got["widget"] == "ElidedLabel", got
 
 
 def test_callout_labels_carry_the_scenario_numbers(dry):
