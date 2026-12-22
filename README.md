@@ -17,7 +17,7 @@ Akademisyenler, mühendisler, öğrenciler, laboratuvarda çalışanlar ve neden
 ### Neden?
 
 Akademide de sanayide de çoğu kişi hâlâ her seferinde tek bir şeyi değiştiriyor: önce şeker, sonra fırın
-sıcaklığı… Ama şeker ile sıcaklık birbirini etkiliyorsa en iyi keki hiç denemeden geçiyorsun. Gördüğüm birçok
+sıcaklığı… Ama şeker ile sıcaklık birbirini etkiliyorsa en iyi keki hiç denemeden geçebilirsin. Gördüğüm birçok
 hoca bile bunu atlıyordu. Bence DoE çok daha yaygın olmalı. Bu alandaki yazılımların çoğu pahalı ve
 lisanslı, bazılarının arayüzü de beni hayattan soğuttu 😅 Doemetry bu yüzden ücretsiz ve açık kaynak.
 

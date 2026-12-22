@@ -1,8 +1,8 @@
 # Doemetry manual / kılavuz
 
-The long version: every screen, every command line option and the algorithms. The short version is in the [README](../README.md).
-
 Uzun anlatım: bütün ekranlar, komut satırı seçenekleri ve algoritmalar. Kısası [README](../README.md) dosyasında.
+
+The long version: every screen, every command line option and the algorithms. The short version is in the [README](../README.md).
 
 - [Türkçe](#türkçe)
 - [English](#english)
@@ -69,7 +69,7 @@ projedir: **Kaydet** bir dosya adı sorar, paketteki dosyanın üzerine yazılma
 
 **Eğitim videosu senaryoları:** `tutorials/` klasörü sıfırdan çekilebilecek 9 senaryo içerir (tasarla, deneyi yap,
 sonuçları gir, modelle, optimize et); sentetik `data.csv` dosyaları yalnızca kontrol içindir, bkz. `tutorials/README.md`.
-Sesli (İngilizce) videolar depoda değil, [Releases](https://github.com/toklutimur/doemetry/releases/latest) sayfasındadır.
+Sesli (İngilizce) videolar depoda değil, [v2.2.0 sürümündedir](https://github.com/toklutimur/doemetry/releases/tag/v2.2.0).
 
 **Tasarım sihirbazı (1.3):** 5 adım, üstte ok biçimli adım çubuğu (yeşil: geçerli
 adım, koyu gri: tamamlanan, açık gri: henüz değil) ve Geri / İleri / Bitir / Kapat / Yardım düğmeleri.
@@ -512,7 +512,7 @@ project: **Kaydet** (save) asks for a file name and never overwrites the bundled
 
 **Tutorial video scenarios:** the `tutorials/` folder holds 9 from-scratch scenarios (design, run the experiment, enter
 the results, fit, optimise); the synthetic `data.csv` files are for checking only, see `tutorials/README.md`.
-The narrated (English) videos are not in the repository; they are on the [Releases](https://github.com/toklutimur/doemetry/releases/latest) page.
+The narrated (English) videos are not in the repository; they are in the [v2.2.0 release](https://github.com/toklutimur/doemetry/releases/tag/v2.2.0).
 
 **Design wizard (1.3):** 5 steps, a chevron step bar on top (green: current, dark grey:
 done, light grey: not yet) and Geri / İleri / Bitir / Kapat / Yardım (back / next / finish / close /
