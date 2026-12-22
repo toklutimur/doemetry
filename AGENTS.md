@@ -1,6 +1,6 @@
 # AGENTS.md: design-of-experiment
 
-Python DoE tool (`doe/`), built from the published DoE literature (references in `README.md`).
+Python DoE tool (`doe/`), built from the published DoE literature (references in `docs/MANUAL.md`).
 
 ## Project rules
 - Independent work: implement from the published literature only, never from another product's
@@ -31,7 +31,7 @@ Python DoE tool (`doe/`), built from the published DoE literature (references in
   `09_cake` is the general-audience video: motion graphics from `tutorials/motion_graphics.py` (QPainter offscreen, vivid theme colours, every number from the scenario; `tests/test_motion_graphics.py`), then the app recording, then a recipe card, joined with ffmpeg.
 - Every module must be reachable from the CLI and covered by tests that check known results
   (published values, closed-form identities, analytic probabilities), not just that code runs.
-- Code, comments, docs and commit messages are English. `README.md` is bilingual: Turkish first,
+- Code, comments, docs and commit messages are English. `README.md` (short, first person) and `docs/MANUAL.md` (the details) are bilingual: Turkish first,
   English second; update both halves together.
 
 GUI rules: doe_gui/AGENTS.md (auto-loaded when working there).
