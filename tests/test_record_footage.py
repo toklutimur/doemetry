@@ -569,6 +569,89 @@ def test_acts_move_at_the_pace_their_slot_allows():
     assert set(pace_of(0.65, 10)) == {0.3}                       # slot 0.1 s: never faster than the floor
 
 
+def test_act_starts_follow_the_spoken_word_where_tied_and_are_even_otherwise():
+    """Known values: four acts over 8 s start at 0, 2, 4, 6; tying act 2 to a word at 1.0 s pulls the untied act 1
+    back to 1.0 s and leaves act 3 on its share; an unknown cue (no callouts in the run) changes nothing."""
+    step = rf.Step("x", ["s"], [None] * 4, {2: "w"})
+    assert rf.act_starts(step, 8.0, {}) == [0.0, 2.0, 4.0, 6.0]
+    assert rf.act_starts(step, 8.0, {"other": 0.5}) == [0.0, 2.0, 4.0, 6.0]
+    assert rf.act_starts(step, 8.0, {"w": 1.0}) == [0.0, 1.0, 1.0, 6.0]
+    assert rf.act_starts(step, 8.0, {"w": 7.0}) == [0.0, 2.0, 7.0, 7.0]   # never before the act it follows
+    assert rf.act_starts(rf.Step("x", ["s"], [None] * 2, {1: "w"}), 8.0, {"w": 99.0}) == [0.0, 8.0]
+
+
+def test_a_tied_act_gets_the_time_until_the_next_act_as_its_budget():
+    st = FakeStage()
+    run = type("R", (), {"st": st})()
+    budgets = []
+    step = rf.Step("x", ["s"], [budgets.append] * 2)
+    rf.run_steps(run, [step], lambda _s: 5.65)
+    assert budgets == [pytest.approx(3.0)] * 2   # untied: the even share, as before
+
+
+def test_a_callout_waits_while_another_one_holds_its_target():
+    """Known times: "terms" is shown at 10 s for 2.2 s; "pairs" on the same target waits until 12.2 s, a callout on
+    another target never waits, and a callout already shown is never held back."""
+    terms = rf.Callout("m_terms", "fit", "terms_table", "terms", 8.0, 2.2, shown_at=10.0)
+    pairs = rf.Callout("m_pairs", "fit", "terms_table", "pairs", 9.5, 2.4)
+    other = rf.Callout("m_r2", "fit", "r2_table", "r2", 9.5, 3.0)
+    every = [terms, pairs, other]
+    assert rf.target_taken(every, pairs, 10.5) and rf.target_taken(every, pairs, 12.2)
+    assert not rf.target_taken(every, pairs, 12.3) and not rf.target_taken(every, other, 10.5)
+    assert not rf.target_taken(every, terms, 10.5)
+    assert not rf.target_taken(every, pairs, 9.9)   # before the other one is shown, the target is free
+
+
+def test_the_painter_shows_two_same_target_callouts_one_after_the_other(monkeypatch):
+    """The paint path itself (not only ``target_taken``): "terms" and "pairs" are both due on one target that is on
+    screen. The first frame shows "terms" only; "pairs" waits until the terms callout has lived its 2.2 s."""
+    import types
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtCore import QRect
+    from PySide6.QtGui import QFont, QImage, QPainter
+    from PySide6.QtWidgets import QApplication
+    QApplication.instance() or QApplication([])
+    monkeypatch.setattr(rf, "resolve_target", lambda _run, _key: rf.Target([QRect(100, 100, 300, 200)]))
+    monkeypatch.setattr(rf, "callout_label", lambda _run, key: key)
+    monkeypatch.setattr(rf, "_chip_font", lambda _win: QFont())
+    terms = rf.Callout("m_terms", "fit", "terms_table", "terms", 8.0, 2.2)
+    pairs = rf.Callout("m_pairs", "fit", "terms_table", "pairs", 9.5, 2.4)
+    clock = {"t": 10.0}
+    st = types.SimpleNamespace(callouts=[terms, pairs], fast=False, geometry=QRect(0, 0, 1280, 720), run=object(),
+                               win=None, now=lambda: clock["t"])
+    img = QImage(1280, 720, QImage.Format_ARGB32)
+    for t, want in ((10.0, (10.0, None)), (11.0, (10.0, None)), (12.3, (10.0, 12.3))):
+        clock["t"] = t
+        p = QPainter(img)
+        rf._paint_callouts(st, p)
+        p.end()
+        assert (terms.shown_at, pairs.shown_at) == want, (t, terms.shown_at, pairs.shown_at)
+
+
+def test_results_are_on_screen_when_the_sentence_names_them(dry):
+    """The fit and the optimisation start on the words "fit the model" / "ask for the recipe" (EN and TR), and the
+    terms, pairs and region callouts appear only once the fit / optimisation result exists: their targets stay empty
+    while the Analysis / Optimisation page shows its placeholders (after the page change, before the click)."""
+    d = dry["09_cake"]
+    acts = {a["phase"]: a["starts"] for a in d["acts"]}
+    word = {c["id"]: c["t0"] - next(x.delay for cs in rf.cues.APP_CUES.values() for x in cs if x.id == c["id"])
+            for c in d["cues"]}
+    assert acts["fit"][1] == pytest.approx(word["m_fit"]) and acts["optimum"][2] == pytest.approx(word["o_ask"])
+    assert acts["data"][1] == pytest.approx(word["w_sheet"])
+    assert acts["fit"][1] < word["m_terms"] and acts["optimum"][2] < word["o_region"]
+    shown = {c["id"]: c for c in d["callouts"]}
+    for cid in ("m_terms", "m_pairs", "m_r2"):     # fit acts: go (1), fit (2)
+        assert shown[cid]["after_acts"] == 2, (dry.lang, cid, shown[cid]["after_acts"])
+    assert shown["o_region"]["after_acts"] == 3, (dry.lang, shown["o_region"]["after_acts"])   # go, mc, optimise
+    assert shown["m_fit"]["after_acts"] == 1 and shown["o_goals"]["after_acts"] == 1   # on screen before the click
+    # the other scenarios carry no callouts: their acts keep the even share of the phase
+    for name, other in dry.items():
+        if name != "09_cake":
+            for a in other["acts"]:
+                s = a["starts"]
+                assert all(b - x == pytest.approx(s[1] - s[0]) for x, b in zip(s, s[1:])), (name, a)
+
+
 def test_idle_time_is_filled_with_cursor_movement_not_a_still_screen():
     src = (TUT / "record_footage.py").read_text(encoding="utf-8")
     assert src.count("st.drift(") == 2 and "st.wait(max(0.0, phase_start" not in src
@@ -577,3 +660,170 @@ def test_idle_time_is_filled_with_cursor_movement_not_a_still_screen():
 def test_temp_settings_pin_the_default_theme(tmp_path):
     src = (TUT / "record_footage.py").read_text(encoding="utf-8")
     assert 'settings.setValue("theme", "vivid")' in src
+
+
+# ------------------------------------------------------------------------- narration callouts over the app (09_cake)
+
+def test_every_app_cue_is_scheduled_inside_its_sentence(dry):
+    """Each ``APP_CUES`` cue gets a moment inside the sentence that says its words (EN and TR)."""
+    got = {c["id"]: c for c in dry["09_cake"]["cues"]}
+    want = [c for cs in rf.cues.APP_CUES.values() for c in cs]
+    assert sorted(got) == sorted(c.id for c in want) and len(want) >= 30
+    for c in want:
+        g = got[c.id]
+        assert g["start"] <= g["t0"] <= g["end"], (dry.lang, c.id, g)
+
+
+def _inside(inner, outer) -> bool:
+    x, y, w, h = inner
+    ox, oy, ow, oh = outer
+    return ox <= x and oy <= y and x + w <= ox + ow and y + h <= oy + oh
+
+
+def test_every_callout_lands_on_its_visible_widget(dry):
+    """Each outline lies inside the target widget's own (unclipped) geometry and inside its window, and the widget
+    really under the outline's centre is the target (or a child of it): not hidden behind another widget."""
+    shown = {c["id"]: c for c in dry["09_cake"]["callouts"]}
+    missing = [c.id for cs in rf.cues.APP_CUES.values() for c in cs if c.id not in shown]
+    assert not missing, (dry.lang, missing)
+    for cid, c in shown.items():
+        assert c["rects"] and c["on_target"], (cid, c)
+        for r in c["rects"]:
+            assert r[2] > 4 and r[3] > 4, (cid, c)
+            assert _inside(r, c["widget_rect"]) and _inside(r, c["window"]), (cid, c)
+
+
+def test_factor_range_callouts_wait_for_the_typed_range(dry):
+    """The range callout shows on the range cell of its own factor, once the range is typed in (not on an empty cell)."""
+    shown = {c["id"]: c for c in dry["09_cake"]["callouts"]}
+    design = json.loads((TUT / "09_cake" / "design.json").read_text(encoding="utf-8"))
+    for i, (f, cid) in enumerate(zip(design["factors"], ("f_sugar", "f_butter", "f_oven", "f_bake"))):
+        assert shown[cid]["cells"] == [[i, 4, f"{f['low']:g} \u2013 {f['high']:g}"]], (cid, shown[cid]["cells"])
+
+
+def test_a_range_counts_as_typed_only_when_it_is_the_scenario_range():
+    """The settings cell shows "-1 – 1" as soon as the factor name is typed: that default must not bring the callout."""
+    fac = {"name": "BakeTime", "low": 25, "high": 45}
+    assert rf.range_typed("25 \u2013 45", fac) and rf.range_typed("25 - 45", fac)
+    assert not rf.range_typed("-1 \u2013 1", fac) and not rf.range_typed("", fac) and not rf.range_typed("25", fac)
+    assert rf.range_typed("8,5 \u2013 12", {"low": 8.5, "high": 12})   # Turkish decimal comma
+    assert rf.range_typed("a, b", {"kind": "categorical", "levels": ["a", "b"]})
+
+
+def test_chips_keep_clear_of_the_rows_and_headers_of_their_view(dry):
+    """The label chip never covers a row or a header of the table it points into (nor its own target), and stays on
+    the recorded screen; a table target always finds free space (no fallback placement)."""
+    from PySide6.QtCore import QRectF
+    for c in dry["09_cake"]["callouts"]:
+        chip = QRectF(*c["chip"])
+        assert _inside(c["chip"], c["screen"]), c
+        if c["view"] is None:
+            continue
+        assert c["rows"] and c["chip_how"] != "fallback", c
+        if c["chip_how"] in ("right_of_rows", "below_rows"):   # free space inside the view stays inside it
+            assert _inside(c["chip"], c["viewport"]), c
+        for o in c["rows"] + c["heads"] + c["rects"]:
+            assert not chip.intersects(QRectF(*o)), (c["id"], c["chip_how"], o)
+
+
+def test_place_chip_prefers_free_space_beside_the_rows():
+    """Known geometry: rows fill the left half of a 1000 x 600 view, a header on top. The chip of row 2 goes right of
+    the rows on row 2's line; with the rows over the full width it goes below the last row; with no room anywhere it
+    falls back."""
+    from PySide6.QtCore import QRect
+    screen = QRect(0, 0, 1000, 600)
+    rows = [QRect(0, 30 + 30 * i, 500, 30) for i in range(5)]
+    heads = [QRect(0, 0, 1000, 30)]
+    box, how = rf.place_chip([QRect(200, 90, 100, 30)], rows, heads, screen, 200, 46)
+    assert how == "right_of_rows" and box.left() == 518 and box.center().y() == 105
+    wide = [QRect(0, 30 + 30 * i, 1000, 30) for i in range(5)]
+    box, how = rf.place_chip([QRect(200, 90, 100, 30)], wide, heads, screen, 200, 46)
+    assert how == "below_rows" and box.top() == 198 and box.left() == 200
+    # free space right of the rows, but the chip would stick out of a 600 px viewport: below the rows instead
+    box, how = rf.place_chip([QRect(200, 90, 100, 30)], rows, heads, screen, 200, 46, inside=QRect(0, 30, 600, 570))
+    assert how == "below_rows" and box.top() == 198
+    full = [QRect(0, 30 + 30 * i, 1000, 30) for i in range(19)]
+    box, how = rf.place_chip([QRect(200, 90, 100, 30)], full, heads, screen, 200, 46)
+    assert how == "fallback"
+
+
+def test_centre_callouts_mark_every_centre_run(dry):
+    """"Three of the rows are the same middle recipe": the outline covers three distinct worksheet rows, the centre
+    runs of design.json (not the first centre row three times)."""
+    design = json.loads((TUT / "09_cake" / "design.json").read_text(encoding="utf-8"))
+    n = design["design"]["center_points"]
+    shown = {c["id"]: c for c in dry["09_cake"]["callouts"]}
+    for cid in ("w_same", "w_noise"):
+        rows = [cell[0] for cell in shown[cid]["cells"]]
+        assert len(rows) == len(set(rows)) == n == 3, (cid, shown[cid]["cells"])
+
+
+def test_row_callouts_scroll_their_rows_into_view():
+    """In the 1080p recording the sheet shows about 16 of its 27 rows, and the centre runs sit at the bottom: the due
+    callout scrolls them in (``reveal``) instead of never showing. Known geometry: 30 rows, a 200 px high table."""
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication, QTableWidget
+    app = QApplication.instance() or QApplication([])
+    t = QTableWidget(30, 3)
+    t.resize(300, 200)
+    t.show()
+    app.processEvents()
+    assert rf._cells(t, [24, 25, 26], [0]).rects == []            # scrolled out: nothing to outline
+    got = rf._cells(t, [24, 25, 26], [0], reveal=True)
+    assert len(got.rects) == 3 and len({r.y() for r in got.rects}) == 3
+    t.close()
+
+
+def test_the_fill_holds_while_a_row_callout_needs_other_rows():
+    """The fill step types row by row and would scroll the outlined centre rows out again: it waits while a live
+    row callout keeps the sheet on rows that do not include its cell, and goes on at once when the cell is in view."""
+    import types
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication, QTableWidget
+    app = QApplication.instance() or QApplication([])
+    t = QTableWidget(30, 3)
+    t.resize(300, 200)
+    t.show()
+    app.processEvents()
+    clock = {"t": 0.0, "ticks": 0}
+    st = types.SimpleNamespace(
+        now=lambda: clock["t"],
+        live_row_callouts=lambda: ["w_same"] if clock["t"] < 2.0 else [],
+        reveal_callouts=lambda: rf._cells(t, [24, 25, 26], [0], reveal=True),
+        tick=lambda: (clock.__setitem__("t", clock["t"] + 0.5), clock.__setitem__("ticks", clock["ticks"] + 1)))
+    rf._hold_for_callouts(st, t, 25, 0)            # the cell is among the revealed rows: no wait
+    assert clock["ticks"] == 0
+    rf._hold_for_callouts(st, t, 2, 0)             # row 2 cannot share the view with rows 24-26: wait out the callout
+    assert clock["ticks"] == 4 and clock["t"] == 2.0
+    clock["t"] = 0.0
+    rf._hold_for_callouts(st, t, 2, 0, limit=1.0)  # never longer than the limit
+    assert clock["t"] == 1.0
+    t.close()
+
+
+def test_r2_callout_shows_the_r2_column_only(dry):
+    """The R2 chip carries exactly the R2 column of the fit summary (one value per response), not R2adj, Q2, validity
+    or reproducibility, which sit in the same table."""
+    d = dry["09_cake"]
+    head, rows = d["facts"]["summary_header"], d["facts"]["summary"]
+    c = head.index("R2")
+    want = rf.cues.LABELS[dry.lang]["r2"].format(r2=" / ".join(r[c] for r in rows))
+    got = next(x for x in d["callouts"] if x["id"] == "m_r2")
+    assert got["label"] == want and len(rows) == 2, (got["label"], want)
+    others = {r[k] for r in rows for k in range(2, 6)} - {r[c] for r in rows}
+    assert not any(o in got["label"] for o in others if o), got["label"]
+    if got["view"] is not None:   # the summary table is on screen: the outline sits on its R2 column
+        assert {cell[1] for cell in got["cells"]} == {got["r2_col"]}, got
+    else:                          # otherwise the status bar, which carries R2 of the shown response
+        assert got["widget"] == "ElidedLabel", got
+
+
+def test_callout_labels_carry_the_scenario_numbers(dry):
+    shown = {c["id"]: c["label"] for c in dry["09_cake"]["callouts"]}
+    assert all("{" not in v and "}" not in v for v in shown.values())
+    design = json.loads((TUT / "09_cake" / "design.json").read_text(encoding="utf-8"))
+    for f, cid in zip(design["factors"], ("f_sugar", "f_butter", "f_oven", "f_bake")):
+        assert f"{f['low']:g}" in shown[cid] and f"{f['high']:g}" in shown[cid], cid
+    best = dry["09_cake"]["facts"]["best"]
+    for name, cid in (("Sugar", "o_sugar"), ("Butter", "o_butter"), ("OvenTemp", "o_oven"), ("BakeTime", "o_bake")):
+        assert best[name][0].replace(",", ".") .rstrip("0").rstrip(".") in shown[cid].replace(",", "."), (cid, shown[cid])
