@@ -45,7 +45,8 @@ Komutların hepsi [kılavuzda](docs/MANUAL.md#komut-satırı).
 
 ### Öğrenmek istersen
 
-[Videoda](https://youtu.be/VUbIBixK8X4) yöntemi sıfırdan, 27 kekle anlatıyorum (İngilizce). 4 faktör var: şeker, tereyağı,
+[Videoda](https://youtu.be/w3hxmDutlME) yöntemi sıfırdan, 27 kekle anlatıyorum. 9 senaryonun hepsi baştan sona
+[tek videoda](https://youtu.be/VS66AGv_Mj8). 4 faktör var: şeker, tereyağı,
 fırın sıcaklığı, pişirme süresi. 2 hedef var: lezzet ve yükseklik. Kek dışında 8 senaryo daha
 [`tutorials/`](tutorials/README.md) klasöründe, videoları [v2.2.0 sürümünde](https://github.com/toklutimur/doemetry/releases/tag/v2.2.0). Örneklerdeki veriler sentetik, yani eğitim
 için ürettim. Yöntem gerçek.
@@ -109,7 +110,8 @@ All the commands are in the [manual](docs/MANUAL.md#command-line).
 
 ### Want to learn it?
 
-In the [video](https://youtu.be/VUbIBixK8X4) I explain the method from scratch with 27 cakes. There are 4 factors: sugar, butter,
+In the [video](https://youtu.be/VUbIBixK8X4) I explain the method from scratch with 27 cakes. All 9 scenarios are also
+in [one video](https://youtu.be/4OlpRRpeWNc), start to finish. There are 4 factors: sugar, butter,
 oven temperature and bake time. There are 2 goals: taste and height. 8 more scenarios are in
 [`tutorials/`](tutorials/README.md), and their videos are in the [v2.2.0 release](https://github.com/toklutimur/doemetry/releases/tag/v2.2.0). The data in the examples is synthetic, I
 made it for teaching. The method is real.
