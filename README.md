@@ -1,142 +1,120 @@
+<div align="center">
+
+<img src="doe_gui/assets/doemetry.png" alt="Doemetry logo" width="200">
+
 # Doemetry
 
-Free and open-source Design of Experiments (DoE) app for Windows, plus a Python library.
+**Daha az deney, daha iyi sonuç.** Ücretsiz ve açık kaynak deney tasarımı (DoE) uygulaması.<br>
+**Fewer experiments, better results.** A free and open-source Design of Experiments (DoE) app.
 
-**[Download / İndir](https://github.com/toklutimur/doemetry/releases/latest)** · **[Video](https://youtu.be/VUbIBixK8X4)** · **[Manual / Kılavuz](docs/MANUAL.md)** · [Türkçe](#türkçe) · [English](#english)
+**[İndir / Download](https://github.com/toklutimur/doemetry/releases/latest)** (Windows) · Video: **[Türkçe](https://youtu.be/w3hxmDutlME)** / **[English](https://youtu.be/VUbIBixK8X4)** · **[Kılavuz / Manual](docs/MANUAL.md)**
 
-![Doemetry analysis page: response surface, contour, Pareto, observed vs predicted](packaging/screenshots/vivid/41_demo_analiz_en.png)
+[Türkçe](#türkçe) · [English](#english)
+
+</div>
 
 ---
 
 ## Türkçe
 
-DoE'yi ilk defa ODTÜ'de lisans okurken bir araştırma görevlisinden duymuştum 😅 Yıllar sonra kolay
-kullanılan, arkasında ne döndüğü de açıkça görünen bir DoE uygulaması hayal ettim ve oturup yaptım.
-Akademisyenler, mühendisler, öğrenciler, laboratuvarda çalışanlar ve neden olmasın, aşçılar için 🙂
+En iyi keki arıyorsun. Önce şekeri değiştiriyorsun, sonra fırın sıcaklığını… Ama ikisi birbirini etkiliyorsa en iyi
+keki hiç denemeden geçebilirsin. Üstelik o ana kadar epey kek yemiş olursun 🍰
 
-### Neden?
+Deney tasarımı, faktörleri birlikte ve planlı değiştirerek bunu çözer. Kekte de işe yarar, laboratuvarda ve üretimde de.
 
-Akademide de sanayide de çoğu kişi hâlâ her seferinde tek bir şeyi değiştiriyor: önce şeker, sonra fırın
-sıcaklığı… Ama şeker ile sıcaklık birbirini etkiliyorsa en iyi keki hiç denemeden geçebilirsin. Gördüğüm birçok
-hoca bile bunu atlıyordu. Bence DoE çok daha yaygın olmalı. Bu alandaki yazılımların çoğu pahalı ve
-lisanslı, bazılarının arayüzü de beni hayattan soğuttu 😅 Doemetry bu yüzden ücretsiz ve açık kaynak.
+![Analiz sayfası: yanıt yüzeyi, kontur ve Pareto grafikleri](packaging/screenshots/vivid/37_demo_kek_analiz.png)
 
 ### Ne yapıyor?
 
-- Deney planını çıkarır
-- Sonuçlarına model uydurur
-- En iyi ayarları bulur
-- Kod yazmanı istemez
-- Türkçe, İngilizce ve Almanca çalışır
+- **Planlar:** hangi deneyleri yapacağını söyler
+- **Modeller:** hangi faktörün gerçekten önemli olduğunu gösterir
+- **Optimize eder:** hedeflerine en uygun ayarları bulur
 
-### Kurulum
+Kod yazmak gerekmez. Arayüz Türkçe, İngilizce ve Almanca. Kekleri pişirmek hâlâ sende.
 
-[Releases](https://github.com/toklutimur/doemetry/releases/latest) sayfasından `Doemetry-Setup` dosyasını indir,
-çalıştır, bitti. Yönetici izni istemez. Nereden başlayacağını bilmiyorsan hazır örnek projelerden birini aç.
+| Başlangıç | Optimizasyon |
+|---|---|
+| ![Başlangıç sayfası](packaging/screenshots/vivid/37_demo_kek_pano.png) | ![Optimizasyon sayfası](packaging/screenshots/vivid/37_demo_kek_optimizasyon.png) |
 
-Python tarafını kullanacaksan (3.11 ve üstü):
+### Başla
 
-```
-python -m pip install -e .[test]
-python examples/run_example.py out
-```
+[`Doemetry-Setup` dosyasını indir](https://github.com/toklutimur/doemetry/releases/latest), kur ve hazır örnek
+projelerden birini aç. Yönetici izni istemez, yani bilgi işlemi aramana gerek yok 😌
 
-Komutların hepsi [kılavuzda](docs/MANUAL.md#komut-satırı).
+Yöntemi öğrenmek için:
 
-### Öğrenmek istersen
+- [27 kekle deney tasarımı](https://youtu.be/w3hxmDutlME): sıfırdan anlatım
+- [9 örnek tek videoda](https://youtu.be/VS66AGv_Mj8): tabletten mancınığa, patlamış mısırdan talaşlı imalata
+- [Örneklerin dosyaları](tutorials/README.md): veriler sentetik, yöntem gerçek
 
-[Videoda](https://youtu.be/w3hxmDutlME) yöntemi sıfırdan, 27 kekle anlatıyorum. 9 senaryonun hepsi baştan sona
-[tek videoda](https://youtu.be/VS66AGv_Mj8). 4 faktör var: şeker, tereyağı,
-fırın sıcaklığı, pişirme süresi. 2 hedef var: lezzet ve yükseklik. Kek dışında 8 senaryo daha
-[`tutorials/`](tutorials/README.md) klasöründe, videoları [v2.2.0 sürümünde](https://github.com/toklutimur/doemetry/releases/tag/v2.2.0). Örneklerdeki veriler sentetik, yani eğitim
-için ürettim. Yöntem gerçek.
+Python ve komut satırı için [kılavuza](docs/MANUAL.md#komut-satırı) bak.
 
-### İçinde ne var?
+### Neden yaptım?
 
-- Algoritmaları yalnızca yayımlanmış DoE literatüründen uyguladım. [Kaynaklar](docs/MANUAL.md#kaynaklar) kılavuzda.
-- Hesap motoru Python, NumPy ve SciPy. Uygulama ve komut satırı aynı motoru kullanıyor.
-- Testler sadece kod çalışıyor mu diye bakmıyor, sonuçları bilinen değerlerle karşılaştırıyor.
-- Fikir ve kararlar benim. Kodu yazarken yapay zekâ asistanı olarak Claude Code kullandım 🤖
+DoE'yi ilk defa ODTÜ'de lisans okurken bir araştırma görevlisinden duydum. Yıllar sonra kolay kullanılan, arkasında
+ne döndüğü de görünen bir uygulama hayal ettim. Bu alandaki yazılımların çoğu pahalı, ben de oturup yaptım.
 
-### Destek olmak istersen
+Algoritmalar [yayımlanmış literatüre](docs/MANUAL.md#kaynaklar) dayanıyor, testler de sonuçları bilinen değerlerle
+karşılaştırıyor. Fikir ve kararlar benim, kodu yazarken Claude Code'dan yardım aldım 🤖
 
-Dene, boz, acımadan eleştir, sonra da ne düşündüğünü yaz: [issue açabilirsin](https://github.com/toklutimur/doemetry/issues).
-Bir yıldız günümü güzelleştirir ⭐ Kahve ısmarlamak istersen de çok sevinirim:
-[buymeacoffee.com/toklutimur](https://buymeacoffee.com/toklutimur) ☕
+### Destek
 
-### Lisans ve atıf
+Dene, boz, [acımadan eleştir](https://github.com/toklutimur/doemetry/issues). Beğenirsen bir ⭐ bırak, çok beğenirsen
+[kahve ısmarla](https://buymeacoffee.com/toklutimur) ☕
 
-MIT. Herkes ücretsiz kullanabilir, değiştirebilir ve paylaşabilir, yeter ki telif ve lisans notu kalsın. Kullandığım
-kütüphanelerin lisansları `THIRD-PARTY-NOTICES.txt` dosyasında. Derste veya araştırmada kullandıysan
-[atıf yaparsan](#cite) sevinirim.
+Lisans [MIT](LICENSE). Derste veya araştırmada kullanırsan [atıf](#cite) yapman beni mutlu eder.
 
 ---
 
 ## English
 
-I first heard of DoE from a research assistant when I was doing my bachelor's at METU 😅 Years later I
-imagined a DoE app with a user-friendly UI and a transparent, open-source backend, so I made one. It is for
-academics, engineers, students, lab workers, and cooks, why not 🙂
+You are looking for the best cake. You change the sugar, then the oven temperature… But if the two affect each other,
+you can miss the best cake without ever baking it. And by then you have eaten a lot of cake 🍰
 
-### Why?
+Design of Experiments solves this by changing the factors together, with a plan. It works for cakes, and also in the
+lab and in production.
 
-Most people in academia and industry still change one thing at a time: first the sugar, then the oven
-temperature… But if sugar and temperature affect each other, you can miss the best cake without ever trying
-it. Even many professors I've seen overlooked this. I believe DoE should be much more common. Most of the
-software in this field is expensive and licensed, and the UI of some of it made me hate my life 😅 That's why
-Doemetry is free and open source.
+![Analysis page: response surface, contour and Pareto charts](packaging/screenshots/vivid/41_demo_analiz_en.png)
 
 ### What does it do?
 
-- Builds your experiment plan
-- Fits a model to your results
-- Finds the best settings
-- Doesn't ask you to write code
-- Speaks English, German and Turkish
+- **Plans:** tells you which experiments to run
+- **Models:** shows which factors really matter
+- **Optimises:** finds the settings that best fit your goals
 
-### Install
+No coding needed. The interface speaks English, German and Turkish. Baking the cakes is still up to you.
 
-Download `Doemetry-Setup` from [Releases](https://github.com/toklutimur/doemetry/releases/latest), run it, done. No admin
-rights needed. If you don't know where to start, open one of the example projects.
+![Start page of the app in English](packaging/screenshots/vivid/40_baslangic_en.png)
 
-If you want the Python side (3.11 or newer):
+### Get started
 
-```
-python -m pip install -e .[test]
-python examples/run_example.py out
-```
+[Download `Doemetry-Setup`](https://github.com/toklutimur/doemetry/releases/latest), install it and open one of the
+example projects. It needs no admin rights, so you can leave the IT department in peace 😌
 
-All the commands are in the [manual](docs/MANUAL.md#command-line).
+To learn the method:
 
-### Want to learn it?
+- [Design of Experiments with 27 cakes](https://youtu.be/VUbIBixK8X4): from scratch
+- [9 examples in one video](https://youtu.be/4OlpRRpeWNc): from tablets to catapults, from popcorn to machining
+- [The example files](tutorials/README.md): the data is synthetic, the method is real
 
-In the [video](https://youtu.be/VUbIBixK8X4) I explain the method from scratch with 27 cakes. All 9 scenarios are also
-in [one video](https://youtu.be/4OlpRRpeWNc), start to finish. There are 4 factors: sugar, butter,
-oven temperature and bake time. There are 2 goals: taste and height. 8 more scenarios are in
-[`tutorials/`](tutorials/README.md), and their videos are in the [v2.2.0 release](https://github.com/toklutimur/doemetry/releases/tag/v2.2.0). The data in the examples is synthetic, I
-made it for teaching. The method is real.
+For Python and the command line, see the [manual](docs/MANUAL.md#command-line).
 
-### Under the hood
+### Why I made it
 
-- I implemented the algorithms only from the published DoE literature. The [references](docs/MANUAL.md#references) are in the manual.
-- The engine is Python, NumPy and SciPy. The app and the command line share it.
-- The tests don't just check that the code runs, they compare the results with known values.
-- The idea and the decisions are mine. I used Claude Code as an AI assistant while writing the code 🤖
+I first heard of DoE from a research assistant during my bachelor's at METU. Years later I imagined an app that is
+easy to use and open about what happens under the hood. Most software in this field is expensive, so I made one.
 
-### Want to support it?
+The algorithms come from the [published literature](docs/MANUAL.md#references), and the tests compare the results with
+known values. The idea and the decisions are mine, Claude Code helped me write the code 🤖
 
-Try it, break it, roast it, then tell me what you think: [open an issue](https://github.com/toklutimur/doemetry/issues).
-A star would make my day ⭐ And if you want to buy me a coffee, I would appreciate it a lot:
-[buymeacoffee.com/toklutimur](https://buymeacoffee.com/toklutimur) ☕
+### Support
 
-### Licence
-
-MIT. Anyone can use, change and share it for free, just keep the copyright and licence notice. The licences of the
-libraries I used are in `THIRD-PARTY-NOTICES.txt`.
+Try it, break it, [roast it](https://github.com/toklutimur/doemetry/issues). If you like it, leave a ⭐. If you really
+like it, [buy me a coffee](https://buymeacoffee.com/toklutimur) ☕
 
 ### Cite
 
-If you used it in teaching or research, I'd be happy if you cite it:
+The licence is [MIT](LICENSE). If you use Doemetry in teaching or research, a citation would make me happy:
 
 ```bibtex
 @software{tekmanli_doemetry_2026,
@@ -151,6 +129,8 @@ If you used it in teaching or research, I'd be happy if you cite it:
 
 ---
 
-**Fırat Tekmanlı** · [toklutimur@gmail.com](mailto:toklutimur@gmail.com) · [LinkedIn](https://www.linkedin.com/in/tekmanli) · [YouTube](https://www.youtube.com/@toklutimuur)
+<div align="center">
 
-Have a nice day 🫡
+**Fırat Tekmanlı** · [LinkedIn](https://www.linkedin.com/in/tekmanli) · [YouTube](https://www.youtube.com/@TechmannDE) · [toklutimur@gmail.com](mailto:toklutimur@gmail.com)
+
+</div>
