@@ -6,7 +6,7 @@ The GUI never computes statistics itself: every design, fit and optimisation
 goes through ``doe`` (see ``doe_gui.engine``), so the numbers equal the CLI's.
 """
 
-__version__ = "2.2.1"
+__version__ = "2.2.2"
 APP_NAME = "Doemetry"     # the name shown in the UI
 APP_NAME_EN = "Doemetry"  # the same name for the English contexts (About, README, installer)
 APP_ID = "Doemetry"       # technical id: exe, settings, log folder, ProgIds

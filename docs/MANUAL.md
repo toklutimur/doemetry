@@ -33,7 +33,7 @@ Programlama bilmeden kullanmak için bir Windows uygulaması vardır: başlangı
 Tablosu, Analiz, Optimizasyon, Notlar) açan kenar çubuğu; aynı anda bir sayfa görünür. Tüm hesaplar aşağıdaki `doe` motoruyla yapılır, sonuçlar komut
 satırıyla aynıdır.
 
-**Kurulum (kullanıcı):** [Releases](https://github.com/toklutimur/doemetry/releases/latest) sayfasından indirdiğiniz `Doemetry-Setup-2.2.1.exe` dosyasını çalıştırın. Yönetici izni gerekmez;
+**Kurulum (kullanıcı):** [Releases](https://github.com/toklutimur/doemetry/releases/latest) sayfasından indirdiğiniz `Doemetry-Setup-2.2.2.exe` dosyasını çalıştırın. Yönetici izni gerekmez;
 program `%LOCALAPPDATA%\Programs\Doemetry` klasörüne kurulur, Başlat menüsüne (isteğe bağlı
 masaüstüne) kısayol eklenir ve `.doeproj` proje dosyaları çift tıklamayla açılır. Kaldırmak için
 Windows *Ayarlar → Uygulamalar* bölümünden "Doemetry"yi kaldırın. Eski adla
@@ -334,7 +334,7 @@ olmalıdır; anahtar yazılmazsa varsayılan `distance`'tır.
 ```
 python -m pip install -e .[gui,test]      # PySide6, matplotlib, openpyxl
 python -m doe_gui                         # uygulamayı başlat
-powershell -ExecutionPolicy Bypass -File packaging/build.ps1          # dist/Doemetry-Setup-2.2.1.exe
+powershell -ExecutionPolicy Bypass -File packaging/build.ps1          # dist/Doemetry-Setup-2.2.2.exe
 powershell -ExecutionPolicy Bypass -File packaging/test_installer.ps1 # sessiz kur/başlat/kaldır testi
 ```
 
@@ -479,7 +479,7 @@ wizard and, on the left, a sidebar that opens the project's pages (Factors, Resp
 Analysis, Optimisation, Notes); one page is shown at a time. Every computation goes through the `doe` engine below, so results
 equal the CLI's. The UI is available in Turkish, English and German (see *Preferences and language*).
 
-**Install (user):** download `Doemetry-Setup-2.2.1.exe` from the [Releases](https://github.com/toklutimur/doemetry/releases/latest) page and run it. No admin rights are needed: it installs to
+**Install (user):** download `Doemetry-Setup-2.2.2.exe` from the [Releases](https://github.com/toklutimur/doemetry/releases/latest) page and run it. No admin rights are needed: it installs to
 `%LOCALAPPDATA%\Programs\Doemetry`, adds a Start-menu (optionally desktop) shortcut and opens
 `.doeproj` project files on double-click. Uninstall via Windows *Settings → Apps*. Installed over a version
 with the old name, 2.0 upgrades it in place (the old shortcuts and file association are removed) and the
@@ -777,7 +777,7 @@ sets the `scheme` key must now say `"distance"` (or `"derringer"`); without the 
 ```
 python -m pip install -e .[gui,test]      # PySide6, matplotlib, openpyxl
 python -m doe_gui                         # start the app
-powershell -ExecutionPolicy Bypass -File packaging/build.ps1          # dist/Doemetry-Setup-2.2.1.exe
+powershell -ExecutionPolicy Bypass -File packaging/build.ps1          # dist/Doemetry-Setup-2.2.2.exe
 powershell -ExecutionPolicy Bypass -File packaging/test_installer.ps1 # silent install/start/uninstall test
 ```
 

@@ -122,7 +122,7 @@ The licence is [MIT](LICENSE). If you use Doemetry in teaching or research, a ci
 @software{tekmanli_doemetry_2026,
   author  = {Tekmanlı, Fırat},
   title   = {Doemetry},
-  version = {2.2.1},
+  version = {2.2.2},
   year    = {2026},
   license = {MIT},
   url     = {https://github.com/toklutimur/doemetry}
