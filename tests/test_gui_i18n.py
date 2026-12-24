@@ -241,7 +241,7 @@ def test_german_about_dialog(german):
         assert part in text, part
     assert not re.search("[ğışİ]", _foreign(text)), "Turkish letters left in the German About text"
     # the reference is quoted as written, the same in every language
-    assert "(version 2.2.1). https://github.com/toklutimur/doemetry" in text
+    assert "(version 2.2.2). https://github.com/toklutimur/doemetry" in text
 
 
 def test_a_demo_card_opens_the_german_file_when_the_ui_is_german(german):

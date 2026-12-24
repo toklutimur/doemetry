@@ -6,8 +6,8 @@ authors:
   - family-names: "Tekmanlı"
     given-names: "Fırat"
     email: "toklutimur@gmail.com"
-version: "2.2.1"
-date-released: "2026-12-21"
+version: "2.2.2"
+date-released: "2026-12-24"
 license: MIT
 repository-code: "https://github.com/toklutimur/doemetry"
 url: "https://github.com/toklutimur/doemetry"

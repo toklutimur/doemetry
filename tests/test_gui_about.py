@@ -32,7 +32,7 @@ LINKS = [                      # what the About dialog links to, in display orde
     "mailto:toklutimur@gmail.com",
     "https://github.com/toklutimur",
     "https://www.linkedin.com/in/tekmanli",
-    "https://www.youtube.com/@toklutimuur",
+    "https://www.youtube.com/@toklutimur",
     "https://buymeacoffee.com/toklutimur",
     "https://github.com/toklutimur/doemetry",
 ]
@@ -56,7 +56,7 @@ def _hrefs(html: str) -> list[str]:
 
 
 def test_about_facts():
-    assert (APP_NAME, APP_NAME_EN, __version__) == ("Doemetry", "Doemetry", "2.2.1")
+    assert (APP_NAME, APP_NAME_EN, __version__) == ("Doemetry", "Doemetry", "2.2.2")
     assert about.ABOUT["author"] == AUTHOR and about.ABOUT["license"] == "MIT"
     assert about.all_links() == LINKS                   # display order, each one once
     assert about.credit_line() == "Doemetry 2.2 — Fırat Tekmanlı"
@@ -91,7 +91,7 @@ def test_about_dialog_opens_from_the_menu_bar_and_shows_every_fact_once(win, app
         assert _hrefs(html) == LINKS                    # each link once, clickable, nothing else
         # a link is a logo plus a name inside one anchor: never a bare URL as text
         shown = {"mailto:toklutimur@gmail.com": "toklutimur@gmail.com", LINKS[1]: "@toklutimur",
-                 LINKS[2]: "Fırat Tekmanlı", LINKS[3]: "@toklutimuur",
+                 LINKS[2]: "Fırat Tekmanlı", LINKS[3]: "@toklutimur",
                  LINKS[4]: "Bana bir kahve ısmarla", LINKS[5]: "toklutimur/doemetry"}
         icons = ["mail", "github", "linkedin", "youtube", "coffee", "github"]
         for url, icon in zip(LINKS, icons):

@@ -1,11 +1,11 @@
 ﻿; Inno Setup 6 script for Doemetry (per-user install, no admin rights).
 ; Saved as UTF-8 with a BOM: ISCC reads a script without one as ANSI (Turkish letters below).
-; Built by packaging/build.ps1:  ISCC.exe /DMyAppVersion=2.2.1 packaging\installer.iss
+; Built by packaging/build.ps1:  ISCC.exe /DMyAppVersion=2.2.2 packaging\installer.iss
 ; Input:  build\pyinstaller\dist\Doemetry\   (PyInstaller onedir output)
 ; Output: dist\Doemetry-Setup-<version>.exe
 
 #ifndef MyAppVersion
-  #define MyAppVersion "2.2.1"
+  #define MyAppVersion "2.2.2"
 #endif
 #define MyAppName "Doemetry"
 #define MyAppExeName "Doemetry.exe"

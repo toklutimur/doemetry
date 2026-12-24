@@ -1,6 +1,6 @@
 # Build Doemetry: PyInstaller onedir -> frozen self-test -> Inno Setup installer.
 #
-#   powershell -ExecutionPolicy Bypass -File packaging\build.ps1 [-Version 2.2.1] [-SkipSelfTest]
+#   powershell -ExecutionPolicy Bypass -File packaging\build.ps1 [-Version 2.2.2] [-SkipSelfTest]
 #
 # Output: dist\Doemetry-Setup-<version>.exe
 # Needs:  python 3.13 with packaging\requirements-build.txt (exact pins: PySide6, matplotlib,

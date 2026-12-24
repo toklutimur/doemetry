@@ -31,7 +31,7 @@ ABOUT = {
     "links": (   # (label, url), in display order
         ("GitHub", "https://github.com/toklutimur"),
         ("LinkedIn", "https://www.linkedin.com/in/tekmanli"),
-        ("YouTube", "https://www.youtube.com/@toklutimuur"),
+        ("YouTube", "https://www.youtube.com/@toklutimur"),
     ),
     "support_name": "BuyMeACoffee",   # the LINK_ICON key of the support row
     "support": "https://buymeacoffee.com/toklutimur",   # voluntary support; also .github/FUNDING.yml (buy_me_a_coffee)
@@ -51,7 +51,7 @@ def credit_line() -> str:
 LINK_TEXT = {   # what a contact row shows beside its logo (never the URL); keyed by the row's label
     "GitHub": "@toklutimur",
     "LinkedIn": "Fırat Tekmanlı",
-    "YouTube": "@toklutimuur",
+    "YouTube": "@toklutimur",
 }
 LINK_ICON = {"E-posta": "about_mail.png", "GitHub": "about_github.png", "LinkedIn": "about_linkedin.png",
              "YouTube": "about_youtube.png", "BuyMeACoffee": "about_coffee.png"}
