@@ -54,8 +54,8 @@ Python ve komut satırı için [kılavuza](docs/MANUAL.md#komut-satırı) bak.
 DoE'yi ilk defa ODTÜ'de lisans okurken bir araştırma görevlisinden duydum. Yıllar sonra kolay kullanılan, arkasında
 ne döndüğü de görünen bir uygulama hayal ettim. Bu alandaki yazılımların çoğu pahalı, ben de oturup yaptım.
 
-Algoritmalar [yayımlanmış literatürden](docs/MANUAL.md#kaynaklar), testler sonuçları bilinen değerlerle karşılaştırıyor.
-Fikir ve kararlar benim, kodu yazarken Claude Code'dan yardım aldım 🤖
+Algoritmalar [yayımlanmış literatüre](docs/MANUAL.md#kaynaklar) dayanıyor, testler de sonuçları bilinen değerlerle
+karşılaştırıyor. Fikir ve kararlar benim, kodu yazarken Claude Code'dan yardım aldım 🤖
 
 ### Destek
 
@@ -83,6 +83,8 @@ lab and in production.
 - **Optimises:** finds the settings that best fit your goals
 
 No coding needed. The interface speaks English, German and Turkish. Baking the cakes is still up to you.
+
+![Start page of the app in English](packaging/screenshots/vivid/40_baslangic_en.png)
 
 ### Get started
 
@@ -129,6 +131,6 @@ The licence is [MIT](LICENSE). If you use Doemetry in teaching or research, a ci
 
 <div align="center">
 
-**Fırat Tekmanlı** · [LinkedIn](https://www.linkedin.com/in/tekmanli) · [YouTube](https://www.youtube.com/@toklutimuur) · [toklutimur@gmail.com](mailto:toklutimur@gmail.com)
+**Fırat Tekmanlı** · [LinkedIn](https://www.linkedin.com/in/tekmanli) · [YouTube](https://www.youtube.com/@TechmannDE) · [toklutimur@gmail.com](mailto:toklutimur@gmail.com)
 
 </div>
