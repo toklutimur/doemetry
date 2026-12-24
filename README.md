@@ -46,6 +46,7 @@ Yöntemi öğrenmek için:
 - [27 kekle deney tasarımı](https://youtu.be/w3hxmDutlME): sıfırdan anlatım
 - [9 örnek tek videoda](https://youtu.be/VS66AGv_Mj8): tabletten mancınığa, patlamış mısırdan talaşlı imalata
 - [Örneklerin dosyaları](tutorials/README.md): veriler sentetik, yöntem gerçek
+- [Techmann](https://www.youtube.com/@TechmannDE): eğitim videoları kanalım
 
 Python ve komut satırı için [kılavuza](docs/MANUAL.md#komut-satırı) bak.
 
@@ -96,6 +97,7 @@ To learn the method:
 - [Design of Experiments with 27 cakes](https://youtu.be/VUbIBixK8X4): from scratch
 - [9 examples in one video](https://youtu.be/4OlpRRpeWNc): from tablets to catapults, from popcorn to machining
 - [The example files](tutorials/README.md): the data is synthetic, the method is real
+- [Techmann](https://www.youtube.com/@TechmannDE): my tutorial channel
 
 For Python and the command line, see the [manual](docs/MANUAL.md#command-line).
 
@@ -131,6 +133,6 @@ The licence is [MIT](LICENSE). If you use Doemetry in teaching or research, a ci
 
 <div align="center">
 
-**Fırat Tekmanlı** · [LinkedIn](https://www.linkedin.com/in/tekmanli) · [YouTube](https://www.youtube.com/@TechmannDE) · [toklutimur@gmail.com](mailto:toklutimur@gmail.com)
+**Fırat Tekmanlı** · [LinkedIn](https://www.linkedin.com/in/tekmanli) · [YouTube](https://www.youtube.com/@toklutimur) · [toklutimur@gmail.com](mailto:toklutimur@gmail.com)
 
 </div>
